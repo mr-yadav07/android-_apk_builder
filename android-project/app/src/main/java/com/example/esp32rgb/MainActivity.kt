@@ -133,6 +133,13 @@ class MainActivity : ComponentActivity() {
                     val localUdpReady = activeMac.isNotBlank() && udpToken.isNotBlank() &&
                         udpDevices.any { it.mac.equals(activeMac, ignoreCase = true) }
 
+                    LaunchedEffect(localUdpReady, activeMac, udpToken) {
+                        if (localUdpReady) {
+                            udpDiscoveryManager.sendCommand(activeMac, udpToken, ProtocolV2.emptyRequest(ProtocolV2.CAPS_REQUEST))
+                            udpDiscoveryManager.sendCommand(activeMac, udpToken, ProtocolV2.emptyRequest(ProtocolV2.STATUS_REQUEST))
+                        }
+                    }
+
                     MainAppLayout(
                         connectionState = connectionState,
                         scannedDevices = scannedDevices,
