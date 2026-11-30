@@ -88,6 +88,8 @@ class UdpDiscoveryManager {
 
     fun sendCommand(mac: String, token: String, protocolFrame: ByteArray): Boolean {
         if (!token.matches(Regex("[0-9A-Fa-f]{32}")) || protocolFrame.size !in 6..514) return false
+        val decoded = ProtocolV2.parseFrame(protocolFrame) ?: return false
+        if (decoded.first == ProtocolV2.WIFI_CONFIG || decoded.first == ProtocolV2.WIFI_CLEAR) return false
         val device = _devices.value.firstOrNull { it.mac.equals(mac, ignoreCase = true) } ?: return false
         return try {
             val udp = socket ?: return false
