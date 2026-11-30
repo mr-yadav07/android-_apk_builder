@@ -266,6 +266,7 @@ class BleManager(private val context: Context) {
                 // Firmware status extension: [state:u8][ssidLength:u8][ssid bytes][ipLength:u8][ip bytes]
                 val p = parsed.second
                 if (p.isNotEmpty()) {
+                    _udpToken.value = ""
                     val state = p[0].toInt() and 0xFF
                     val label = when (state) { 0 -> "Disconnected"; 1 -> "Connecting"; 2 -> "Connected"; 3 -> "Saved, reconnecting"; else -> "Unknown" }
                     _wifiStatus.value = if (p.size >= 2) {
@@ -279,7 +280,10 @@ class BleManager(private val context: Context) {
                             if (ipEnd < p.size) {
                                 val tokenLen = p[ipEnd].toInt() and 0xFF
                                 val tokenEnd = ipEnd + 1 + tokenLen
-                                if (tokenEnd <= p.size) _udpToken.value = p.copyOfRange(ipEnd + 1, tokenEnd).toString(Charsets.UTF_8)
+                                if (tokenLen == 32 && tokenEnd <= p.size) {
+                                    val token = p.copyOfRange(ipEnd + 1, tokenEnd).toString(Charsets.UTF_8)
+                                    if (token.matches(Regex("[0-9A-Fa-f]{32}"))) _udpToken.value = token
+                                }
                             }
                             listOf(label, ssid, ip).filter { it.isNotBlank() }.joinToString(" • ")
                         } else label
