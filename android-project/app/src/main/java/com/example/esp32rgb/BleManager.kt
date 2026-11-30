@@ -52,6 +52,7 @@ class BleManager(private val context: Context) {
     private var writeInFlight = false
     private var servicesReady = false
     private var notificationReady = false
+    private var negotiatedMtu = 23
 
     private val _connectionState = MutableStateFlow(ConnectionState.DISCONNECTED)
     val connectionState: StateFlow<ConnectionState> = _connectionState
@@ -135,6 +136,7 @@ class BleManager(private val context: Context) {
         writeInFlight = false
         servicesReady = false
         notificationReady = false
+        negotiatedMtu = 23
     }
 
     private val gattCallback = object : BluetoothGattCallback() {
@@ -152,7 +154,8 @@ class BleManager(private val context: Context) {
         }
 
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
-            Log.d(TAG, "Negotiated MTU=$mtu status=$status")
+            if (status == BluetoothGatt.GATT_SUCCESS) negotiatedMtu = mtu
+            Log.d(TAG, "Negotiated MTU=$negotiatedMtu status=$status")
             g.discoverServices()
         }
 
@@ -232,8 +235,15 @@ class BleManager(private val context: Context) {
                     val state = p[0].toInt() and 0xFF
                     val label = when (state) { 0 -> "Disconnected"; 1 -> "Connecting"; 2 -> "Connected"; 3 -> "Saved, reconnecting"; else -> "Unknown" }
                     _wifiStatus.value = if (p.size >= 2) {
-                        val n = p[1].toInt() and 0xFF
-                        if (2 + n <= p.size) "$label • " + p.copyOfRange(2, 2 + n).toString(Charsets.UTF_8) else label
+                        val ssidLen = p[1].toInt() and 0xFF
+                        val ssidEnd = 2 + ssidLen
+                        if (ssidEnd < p.size) {
+                            val ssid = p.copyOfRange(2, ssidEnd).toString(Charsets.UTF_8)
+                            val ipLen = p[ssidEnd].toInt() and 0xFF
+                            val ipEnd = ssidEnd + 1 + ipLen
+                            val ip = if (ipEnd <= p.size) p.copyOfRange(ssidEnd + 1, ipEnd).toString(Charsets.UTF_8) else ""
+                            listOf(label, ssid, ip).filter { it.isNotBlank() }.joinToString(" • ")
+                        } else label
                     } else label
                 }
             }
@@ -298,7 +308,7 @@ class BleManager(private val context: Context) {
     @Synchronized
     private fun sendFrame(bytes: ByteArray, label: String = "Protocol v2 frame"): Boolean {
         if (gatt == null || commandCharacteristic == null || !servicesReady) return false
-        if (bytes.size > 514) return false
+        if (bytes.size > negotiatedMtu - 3) return false
         writeQueue.addLast(bytes.copyOf())
         _lastCommand.value = label
         pumpWrites()
@@ -317,7 +327,8 @@ class BleManager(private val context: Context) {
         if (!g.writeCharacteristic(characteristic)) {
             writeInFlight = false
             writeQueue.addFirst(next)
-            Log.w(TAG, "GATT write queue rejected; waiting for next callback")
+            Log.w(TAG, "GATT write queue rejected; retrying shortly")
+            handler.postDelayed({ pumpWrites() }, 100)
         }
     }
 }
