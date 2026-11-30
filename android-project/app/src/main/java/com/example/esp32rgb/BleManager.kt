@@ -48,6 +48,7 @@ class BleManager(private val context: Context) {
     private var rgbBlue = 255
     private var rgbBrightness = 200
     private var rgbPower = true
+    private var activeRgbId = 1
     private val writeQueue = ArrayDeque<ByteArray>()
     private var writeInFlight = false
     private var servicesReady = false
@@ -291,7 +292,7 @@ class BleManager(private val context: Context) {
         return when {
             command.startsWith("POWER:") -> {
                 rgbPower = command.substringAfter(':').toIntOrNull() != 0
-                ProtocolV2.rgbSet(1, rgbRed, rgbGreen, rgbBlue, rgbBrightness, rgbPower)
+                ProtocolV2.rgbSet(activeRgbId, rgbRed, rgbGreen, rgbBlue, rgbBrightness, rgbPower)
             }
             command.startsWith("BRIGHT:") -> {
                 rgbBrightness = command.substringAfter(':').toIntOrNull()?.coerceIn(0, 255) ?: return null
@@ -304,12 +305,12 @@ class BleManager(private val context: Context) {
                 rgbGreen = c[1].coerceIn(0, 255)
                 rgbBlue = c[2].coerceIn(0, 255)
                 rgbPower = true
-                ProtocolV2.rgbSet(1, rgbRed, rgbGreen, rgbBlue, rgbBrightness, true)
+                ProtocolV2.rgbSet(activeRgbId, rgbRed, rgbGreen, rgbBlue, rgbBrightness, true)
             }
             command.startsWith("EFFECT:") -> {
                 val uiEffect = command.substringAfter(':').toIntOrNull() ?: return null
                 val firmwareEffect = when (uiEffect) { 1 -> 0; 2 -> 1; 3 -> 2; 4 -> 4; else -> return null }
-                ProtocolV2.effectSet(1, firmwareEffect, 128)
+                ProtocolV2.effectSet(activeRgbId, firmwareEffect, 128)
             }
             command.startsWith("RELAY:") ->
                 ProtocolV2.switchSet(2, command.substringAfter(':').toIntOrNull() != 0)
@@ -322,7 +323,16 @@ class BleManager(private val context: Context) {
         return sendFrame(packet, command)
     }
 
-    fun encodeRelay(on: Boolean): ByteArray = ProtocolV2.switchSet(2, on)
+    fun selectRgbCandidate(id: Int): Boolean {
+        val valid = _candidates.value.any { it.kind == ProtocolV2.RGB_KIND && it.id == id }
+        if (valid) activeRgbId = id
+        return valid
+    }
+
+    fun encodeRelay(on: Boolean): ByteArray {
+        val relayId = _candidates.value.firstOrNull { it.kind == ProtocolV2.SWITCH_KIND }?.id ?: 2
+        return ProtocolV2.switchSet(relayId, on)
+    }
 
     fun sendRawFrame(bytes: ByteArray, label: String = "Protocol v2 frame"): Boolean =
         sendFrame(bytes, label)
