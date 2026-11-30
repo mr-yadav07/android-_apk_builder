@@ -1,54 +1,65 @@
 # ESP32 RGB Controller firmware
 
-Target: ESP32 Arduino core 2.x/3.x, NimBLE-Arduino 2.x, Adafruit NeoPixel.
+## Integrated firmware
 
-## Existing controller firmware
-Keep the existing BLE Protocol v2 implementation and RGB/effect engine. The Android client in this branch now uses the v2 GATT UUIDs and binary records.
+The branch now contains a complete integrated sketch:
 
-## Add Wi-Fi manager
-Copy `Esp32NetworkManager.h` into the existing firmware folder and add one global instance:
+`ESP32_RGB_Controller/ESP32_RGB_Controller_Integrated.ino`
 
-```cpp
-#include "Esp32NetworkManager.h"
-Esp32NetworkManager network;
-```
+It targets the classic ESP32 Dev Module and uses:
+- NimBLE-Arduino 2.x
+- Adafruit NeoPixel
+- PubSubClient
+- ESP32 Arduino Wi-Fi / Preferences APIs
 
-In `setup()`, after serial initialization:
-```cpp
-network.begin();
-```
+The candidate map preserves the supplied wiring:
+- RGB Strip: ID 1, GPIO18, 64 LEDs
+- Relay: ID 2, GPIO2, active-HIGH by default
+- RGB 3: ID 3, GPIO5, 64 LEDs
 
-In `loop()`, call `network.tick()` frequently (do not add delay loops):
-```cpp
-network.tick();
-if (network.takeStatusChanged()) {
-  uint8_t payload[64];
-  size_t n = network.statusPayload(payload, sizeof(payload));
-  if (n) sendFrame(0x31, payload, n); // use your existing BLE frame sender
-}
-```
+GPIO2 and GPIO5 are ESP32 strapping pins. The firmware keeps them to preserve the existing wiring. External circuits must not force unsafe levels during reset/boot. The relay output is initialized to its inactive level before switching the GPIO to OUTPUT. Change `RELAY_ACTIVE_LEVEL` to `LOW` at the top of the sketch for an active-LOW relay module.
 
-In the existing BLE command parser, dispatch extension frames:
-```cpp
-if (type == 0x30 || type == 0x32) {
-  network.handleBleExtension(type, payload, payloadLength);
-  return;
-}
-```
-Use the existing frame sender for WIFI_STATUS type 0x31. Do not create a second BLE service or change the existing v2 frame header.
+## Wi-Fi provisioning and local discovery
 
-## Relay output
-The existing candidate is SWITCH_KIND id 2 (GPIO2). Active-HIGH remains the default to match the current firmware. For active-LOW relay boards, define the inactive/active levels explicitly and initialize the output to the inactive level before enabling the pin. GPIO2 is a strapping pin; retaining it preserves existing wiring, but GPIO26/27 are safer if the board can be rewired.
+- The app sends SSID/password over an encrypted, bonded BLE GATT write.
+- ESP32 stores credentials in Preferences/NVS; the password is never returned in status frames or UDP beacons.
+- Wi-Fi connects in station mode to the same phone hotspot used by the Android phone.
+- Reconnection is non-blocking and uses bounded backoff.
+- ESP32 broadcasts `ESP32RGB/2|MAC|IP|4211` to UDP port 4210 every two seconds.
+- Android listens on UDP port 4210 and displays discovered ESP32 IP/MAC alongside BLE Wi-Fi status.
+- BLE remains available for control and provisioning when Wi-Fi is unavailable.
 
-## Current network behavior
-- Credentials persist in Preferences/NVS; passwords are never included in status payloads or discovery beacons.
-- ESP32 joins the phone hotspot in station mode and reconnects without reboot using bounded backoff.
-- UDP discovery beacon broadcasts `ESP32RGB/2|MAC|IP|4211` to port 4210 every two seconds.
-- Incoming UDP packets are currently discarded. This is deliberate: command authentication and the exact Android UDP command protocol must be implemented before LAN control is enabled.
-- MQTT/TLS is not enabled yet. It needs the deployment broker hostname, port, device identity/credentials, and CA trust anchor. The firmware does not weaken TLS verification or embed made-up broker settings.
+BLE Wi-Fi extension:
+- `0x30 WIFI_CONFIG`: `ssidLen:u8, passwordLen:u8, SSID bytes, password bytes`
+- `0x31 WIFI_STATUS`: `state:u8, ssidLen:u8, SSID bytes, ipLen:u8, IP bytes`
+- `0x32 WIFI_CLEAR`: empty payload
 
-## Wi-Fi BLE extension
-The Android app sends the documented extension frames 0x30/0x32 and parses 0x31. These are not in the original firmware. The parser integration above is required before the Wi-Fi screen can work end-to-end. Pair/bond BLE and require encrypted writes before provisioning real hotspot credentials.
+Wi-Fi credential handling is deferred from the NimBLE callback to the main loop. The command characteristic requires bonded, encrypted writes using LE Secure Connections (Just Works pairing; encrypted but without MITM authentication).
+
+## MQTT/TLS remote relay
+
+The integrated sketch includes `Esp32MqttRelay.h` and `MqttConfig.h`. Remote MQTT is deliberately disabled by default:
+
+1. Set `MQTT_ENABLE` to `1`.
+2. Set a private MQTT broker hostname and TLS port (normally 8883).
+3. Set broker username/password and paste the broker's CA certificate into `MQTT_ROOT_CA`.
+4. Configure broker ACLs so this device can publish `esp32/register`, publish `esp32/<MAC>/status`, and subscribe only to `esp32/<MAC>/command`.
+
+No `setInsecure()` TLS bypass is used. Commands are binary Protocol v2 frames, so BLE and MQTT use the same command parser. Status/feedback frames are published to the device's status topic. Do not deploy on a public anonymous broker for production devices.
 
 ## Build
-Open `android-project` in Android Studio or run `gradle assembleDebug` with JDK 17 and Gradle 8.2. The GitHub Actions workflow builds the debug APK and uploads it as an artifact.
+
+The GitHub Actions workflow `.github/workflows/build-products.yml` compiles:
+- Android debug APK (JDK 17, Gradle 8.2)
+- ESP32 Dev Module firmware using Arduino CLI
+
+Manual firmware build:
+```sh
+arduino-cli core install esp32:esp32
+arduino-cli lib install NimBLE-Arduino
+arduino-cli lib install Adafruit NeoPixel
+arduino-cli lib install PubSubClient
+arduino-cli compile --fqbn esp32:esp32:esp32 firmware/ESP32_RGB_Controller
+``
+
+The source is not yet verified on a physical ESP32/relay/LED strip. The GitHub CI compile result is the next software validation gate.
