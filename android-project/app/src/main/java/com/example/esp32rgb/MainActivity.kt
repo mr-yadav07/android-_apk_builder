@@ -130,6 +130,8 @@ class MainActivity : ComponentActivity() {
                         mqttActive -> mqttUdpToken
                         else -> bleUdpToken
                     }
+                    val localUdpReady = activeMac.isNotBlank() && udpToken.isNotBlank() &&
+                        udpDevices.any { it.mac.equals(activeMac, ignoreCase = true) }
 
                     MainAppLayout(
                         connectionState = connectionState,
@@ -138,6 +140,7 @@ class MainActivity : ComponentActivity() {
                         lastCommand = lastCommand,
                         wifiStatus = wifiStatus,
                         localNetworkStatus = localNetworkStatus,
+                        localUdpReady = localUdpReady,
                         mqttStatus = mqttStatus,
                         candidates = candidates,
                         deviceStates = deviceStates,
