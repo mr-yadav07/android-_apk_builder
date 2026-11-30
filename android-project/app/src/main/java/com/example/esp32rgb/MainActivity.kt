@@ -115,7 +115,7 @@ class MainActivity : ComponentActivity() {
                         onSetRelay = { on ->
                             val frame = bleManager.encodeRelay(on)
                             val bleSent = bleManager.connectionState.value == ConnectionState.CONNECTED &&
-                                bleManager.sendRawFrame(frame, "RELAY:" + if (on) "1" else "0")
+                                bleManager.sendRawFrame(frame, if (on) "RELAY:1" else "RELAY:0")
                             val mqttSent = if (!bleSent) mqttRemoteManager.publishCommand(frame) else false
                             if (!bleSent && !mqttSent) Toast.makeText(this, "Relay command failed", Toast.LENGTH_SHORT).show()
                         },
@@ -162,8 +162,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun isBluetoothEnabled(): Boolean {
-        val bluetoothManager = getSystemService(Context.BLUETOOTH_SERVICE) as android.bluetooth.BluetoothManager
-        return bluetoothManager.adapter?.isEnabled ?: false
+        return try {
+            val bluetoothManager = getSystemService(Context.BLUETOOTH_SERVICE) as android.bluetooth.BluetoothManager
+            bluetoothManager.adapter?.isEnabled ?: false
+        } catch (_: SecurityException) {
+            false
+        }
     }
 
     private fun enableBluetooth() {
