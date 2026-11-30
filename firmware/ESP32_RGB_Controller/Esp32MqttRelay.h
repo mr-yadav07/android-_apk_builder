@@ -4,6 +4,7 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <PubSubClient.h>
+#include <vector>
 #include <cstring>
 #include "MqttConfig.h"
 
@@ -29,10 +30,8 @@ public:
         }
         tlsClient.setCACert(MQTT_ROOT_CA);
         mqtt.setServer(MQTT_HOST, MQTT_PORT);
-        mqtt.setCallback([this](char* topic, uint8_t* payload, unsigned int length) {
-            if (!commandHandler || commandTopic != topic || length < 6 || length > 514) return;
-            commandHandler(payload, length);
-        });
+        singleton() = this;
+        mqtt.setCallback(mqttCallback);
         mqtt.setBufferSize(600);
         mqtt.setKeepAlive(30);
         mqtt.setSocketTimeout(5);
@@ -87,6 +86,16 @@ public:
     }
 
 private:
+    static Esp32MqttRelay*& singleton() {
+        static Esp32MqttRelay* instance = nullptr;
+        return instance;
+    }
+    static void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
+        Esp32MqttRelay* self = singleton();
+        if (!self || !self->commandHandler || self->commandTopic != topic || length < 6 || length > 514) return;
+        self->commandHandler(payload, length);
+    }
+
     WiFiClientSecure tlsClient;
     PubSubClient mqtt{tlsClient};
     String deviceMac;
