@@ -8,7 +8,7 @@ The Android app and companion ESP32 sketch use the same GATT service:
 
 Frame: `EC 53 02 type payloadLength:u16LE payload`.
 
-Implemented commands include CAPS, SWITCH_SET, RGB_SET, EFFECT_SET, RGB_TRANSITION, UPDATE and STATUS_REQUEST. Wi-Fi provisioning uses extension opcodes 0x30 CONFIG, 0x31 STATUS and 0x32 CLEAR. WIFI_STATUS appends a 32-byte per-device UDP token after the SSID and IP fields.
+Implemented commands include CAPS, SWITCH_SET, RGB_SET, EFFECT_SET, RGB_TRANSITION, UPDATE and STATUS_REQUEST. Wi-Fi provisioning uses extension opcodes 0x30 CONFIG, 0x31 STATUS and 0x32 CLEAR. WIFI_STATUS appends a 32-byte per-device UDP token and the ESP32 Wi-Fi station MAC after the SSID and IP fields. The Wi-Fi MAC may differ from the BLE address; use the Wi-Fi MAC for UDP discovery and MQTT topics.
 
 The Android GATT manager serializes descriptor/characteristic operations and negotiates MTU before sending the larger credential frame. The ESP32 command characteristic requires bonded encrypted writes; Android may show the system Bluetooth pairing prompt on first connection.
 
