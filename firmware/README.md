@@ -17,7 +17,7 @@ The candidate map preserves the supplied wiring:
 - Relay: ID 2, GPIO2, active-HIGH by default
 - RGB 3: ID 3, GPIO5, 64 LEDs
 
-GPIO2 and GPIO5 are ESP32 strapping pins. The firmware keeps them to preserve the existing wiring. External circuits must not force unsafe levels during reset/boot. The relay output is initialized to its inactive level before switching the GPIO to OUTPUT. Change `RELAY_ACTIVE_LEVEL` to `LOW` at the top of the sketch for an active-LOW relay module.
+GPIO2 and GPIO5 are ESP32 strapping pins. The firmware keeps them to preserve the existing wiring. External circuits must not force unsafe levels during reset/boot. The relay output is initialized to its inactive level before switching the GPIO to OUTPUT. Change `RELAY_ACTIVE_LEVEL` to `LOW` at the top of the sketch for an active-LOW relay module. Use a relay driver/module with transistor or opto-isolation and flyback protection; never drive a relay coil directly from an ESP32 GPIO. Power the WS2812 strips from a suitable external 5V supply with common ground; do not power 64 LEDs from the ESP32 board regulator.
 
 ## Wi-Fi provisioning and local discovery
 
