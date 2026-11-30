@@ -1,11 +1,13 @@
 name: Build Android APK and ESP32 firmware
 
 on:
-  push:
-    branches: [ main, feature/protocol-v2-wifi ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
+
+concurrency:
+  group: esp32-rgb-build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   android:
