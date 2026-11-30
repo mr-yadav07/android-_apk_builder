@@ -558,7 +558,11 @@ fun ActiveControlScreen(
             Column(modifier = Modifier.weight(1f)) {
                 Text("Wi-Fi: " + wifiStatus, color = Color(0xFF9AA4B2), fontSize = 11.sp)
                 Text(
-                    text = if (localNetworkStatus.isBlank()) "UDP discovery: waiting" else "Local ESP32: " + localNetworkStatus,
+                    text = when {
+                        localNetworkStatus.isNotBlank() -> "Local ESP32: " + localNetworkStatus
+                        mqttStatus.startsWith("Broker connected") -> "Remote route: MQTT/TLS"
+                        else -> "UDP discovery: waiting"
+                    },
                     color = Color(0xFF6C6C80),
                     fontSize = 10.sp
                 )
