@@ -499,7 +499,11 @@ fun ActiveControlScreen(
                                 color = when (connectionState) {
                                     ConnectionState.CONNECTED -> Color(0xFF4CDC75)
                                     ConnectionState.RECONNECTING -> Color(0xFFFFB800)
-                                    else -> if (mqttStatus.startsWith("Connected") || mqttStatus.startsWith("Broker connected")) Color(0xFF4CDC75) else Color(0xFFFFB800)
+                                    else -> when {
+                                        mqttStatus.contains("ESP32 offline") -> Color(0xFFFFB800)
+                                        mqttStatus.startsWith("Connected") || mqttStatus.startsWith("Broker connected") -> Color(0xFF4CDC75)
+                                        else -> Color(0xFFFFB800)
+                                    }
                                 },
                                 shape = CircleShape
                             )
@@ -509,6 +513,7 @@ fun ActiveControlScreen(
                         text = when {
                             connectionState == ConnectionState.CONNECTED -> "ESP32 BLE Connected"
                             connectionState == ConnectionState.RECONNECTING -> "BLE Reconnecting..."
+                            mqttStatus.startsWith("Broker connected") && mqttStatus.contains("ESP32 offline") -> "ESP32 Offline"
                             (mqttStatus.startsWith("Connected") || mqttStatus.startsWith("Broker connected")) -> "ESP32 Remote Connected"
                             mqttStatus.startsWith("Connecting") -> "Connecting to ESP32..."
                             else -> "Connecting..."
