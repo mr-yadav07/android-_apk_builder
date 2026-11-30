@@ -81,8 +81,6 @@ fun MainAppLayout(
     if (connectionState == ConnectionState.DISCONNECTED && !remoteSession) {
         if (!permissionsGranted) {
             PermissionRequiredScreen(onRequestPermissions, onOpenSettings)
-        } else if (!bluetoothEnabled) {
-            BluetoothRequiredScreen(onEnableBluetooth)
         } else {
             ScanScreen(
                 scannedDevices = scannedDevices,
@@ -90,6 +88,8 @@ fun MainAppLayout(
                 onStartScan = onStartScan,
                 onStopScan = onStopScan,
                 onConnect = onConnect,
+                bluetoothEnabled = bluetoothEnabled,
+                onEnableBluetooth = onEnableBluetooth,
                 localNetworkStatus = localNetworkStatus,
                 mqttStatus = mqttStatus,
                 onConnectMqtt = onConnectMqtt,
@@ -216,6 +216,8 @@ fun ScanScreen(
     onStartScan: () -> Unit,
     onStopScan: () -> Unit,
     onConnect: (BluetoothDevice) -> Unit,
+    bluetoothEnabled: Boolean,
+    onEnableBluetooth: () -> Unit,
     localNetworkStatus: String,
     mqttStatus: String,
     onConnectMqtt: (String, Int, String, String, String) -> Unit,
@@ -259,6 +261,12 @@ fun ScanScreen(
                 fontSize = 11.sp,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
+        }
+        if (!bluetoothEnabled) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Bluetooth is off. Local UDP and remote MQTT can still work.", color = Color(0xFFFFB800), fontSize = 11.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = onEnableBluetooth) { Text("Enable") }
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Remote MQTT: " + mqttStatus, color = Color(0xFF9AA4B2), fontSize = 11.sp, modifier = Modifier.weight(1f))
@@ -324,7 +332,16 @@ fun ScanScreen(
                 .background(Color(0xFF08080C))
                 .border(1.dp, Color(0xFF1A1A24), RoundedCornerShape(16.dp))
         ) {
-            if (scannedDevices.isEmpty()) {
+            if (!bluetoothEnabled) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text("Bluetooth disabled", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Use Remote setup below or enable Bluetooth to scan nearby ESP32 devices.", color = Color(0xFF6A6A80), fontSize = 12.sp, textAlign = TextAlign.Center)
+                }
+            } else if (scannedDevices.isEmpty()) {
                 Column(
                     modifier = Modifier.fillMaxSize().padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
