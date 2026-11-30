@@ -100,12 +100,36 @@ class MainActivity : ComponentActivity() {
                     val mqttCandidates by mqttRemoteManager.candidates.collectAsState()
                     val bleStates by bleManager.deviceStates.collectAsState()
                     val mqttStates by mqttRemoteManager.deviceStates.collectAsState()
+                    val udpCandidates by udpDiscoveryManager.candidates.collectAsState()
+                    val udpStates by udpDiscoveryManager.deviceStates.collectAsState()
+                    val udpWifiStatus by udpDiscoveryManager.wifiStatus.collectAsState()
                     val bleActive = bleManager.connectionState.value != ConnectionState.DISCONNECTED
-                    val candidates = if (bleActive) bleCandidates else mqttCandidates
-                    val deviceStates = if (bleActive) bleStates else mqttStates
-                    val wifiStatus = if (bleActive) bleWifiStatus else mqttWifiStatus
-                    val activeMac = if (bleActive) bleMac else mqttMac.ifBlank { bleMac }
-                    val udpToken = if (bleActive) bleUdpToken else mqttUdpToken.ifBlank { bleUdpToken }
+                    val mqttActive = mqttStatus.startsWith("Broker connected") || mqttStatus.startsWith("Connecting")
+                    val candidates = when {
+                        bleActive -> bleCandidates
+                        mqttActive -> mqttCandidates
+                        else -> udpCandidates
+                    }
+                    val deviceStates = when {
+                        bleActive -> bleStates
+                        mqttActive -> mqttStates
+                        else -> udpStates
+                    }
+                    val wifiStatus = when {
+                        bleActive -> bleWifiStatus
+                        mqttActive -> mqttWifiStatus
+                        else -> udpWifiStatus
+                    }
+                    val activeMac = when {
+                        bleActive -> bleMac
+                        mqttActive -> mqttMac
+                        else -> bleMac.ifBlank { udpDevices.singleOrNull()?.mac ?: "" }
+                    }
+                    val udpToken = when {
+                        bleActive -> bleUdpToken
+                        mqttActive -> mqttUdpToken
+                        else -> bleUdpToken
+                    }
 
                     MainAppLayout(
                         connectionState = connectionState,
