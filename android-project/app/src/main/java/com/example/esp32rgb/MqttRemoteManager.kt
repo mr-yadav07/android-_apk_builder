@@ -31,6 +31,8 @@ class MqttRemoteManager {
     val status: StateFlow<String> = _status
     private val _deviceStates = MutableStateFlow<List<ProtocolV2.DeviceState>>(emptyList())
     val deviceStates: StateFlow<List<ProtocolV2.DeviceState>> = _deviceStates
+    private val _candidates = MutableStateFlow<List<ProtocolV2.Candidate>>(emptyList())
+    val candidates: StateFlow<List<ProtocolV2.Candidate>> = _candidates
 
     @Synchronized
     fun connect(
@@ -77,8 +79,10 @@ class MqttRemoteManager {
                     }
                     if (topic != statusTopic) return
                     ProtocolV2.parseFrame(message.payload)?.let { frame ->
-                        if (frame.first == ProtocolV2.STATUS_MSG || frame.first == ProtocolV2.UPDATE) {
-                            ProtocolV2.parseStatus(frame.second)?.let { _deviceStates.value = it }
+                        when (frame.first) {
+                            ProtocolV2.CAPS -> ProtocolV2.parseCaps(frame.second)?.let { _candidates.value = it.second }
+                            ProtocolV2.STATUS_MSG, ProtocolV2.UPDATE ->
+                                ProtocolV2.parseStatus(frame.second)?.let { _deviceStates.value = it }
                         }
                     }
                 }
