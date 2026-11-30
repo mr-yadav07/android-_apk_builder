@@ -77,13 +77,13 @@ class MqttRemoteManager {
             })
 
             val options = MqttConnectOptions().apply {
-                isCleanSession = true
-                isAutomaticReconnect = true
-                connectionTimeout = 12
-                keepAliveInterval = 30
-                socketFactory = SSLSocketFactory.getDefault() as SSLSocketFactory
+                setCleanSession(true)
+                setAutomaticReconnect(true)
+                setConnectionTimeout(12)
+                setKeepAliveInterval(30)
+                setSocketFactory(SSLSocketFactory.getDefault() as SSLSocketFactory)
                 if (username.isNotBlank()) {
-                    userName = username
+                    setUserName(username)
                     setPassword(password.toCharArray())
                 }
             }
@@ -114,8 +114,8 @@ class MqttRemoteManager {
         if (!mqtt.isConnected || frame.size !in 6..514) return false
         return try {
             val message = MqttMessage(frame).apply {
-                qos = 1
-                isRetained = false
+                setQos(1)
+                setRetained(false)
             }
             mqtt.publish(commandTopic, message)
             true
