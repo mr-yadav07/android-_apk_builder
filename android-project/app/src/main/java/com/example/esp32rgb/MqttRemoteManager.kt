@@ -65,7 +65,7 @@ class MqttRemoteManager {
             client = mqtt
             mqtt.setCallback(object : MqttCallbackExtended {
                 override fun connectComplete(reconnect: Boolean, serverURI: String) {
-                    _status.value = "Connected • $cleanMac"
+                    _status.value = "Broker connected • ESP32 status unknown"
                     try {
                         mqtt.subscribe(statusTopic, 1)
                         mqtt.subscribe(availabilityTopic, 1)
