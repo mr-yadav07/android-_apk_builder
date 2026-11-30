@@ -22,6 +22,7 @@ public:
         commandHandler = handler;
         commandTopic = String("esp32/") + deviceMac + "/command";
         statusTopic = String("esp32/") + deviceMac + "/status";
+        availabilityTopic = String("esp32/") + deviceMac + "/availability";
 #if MQTT_ENABLE
         if (strlen(MQTT_HOST) == 0 || strlen(MQTT_ROOT_CA) < 100) {
             Serial.println("MQTT disabled: configure host and CA certificate");
@@ -52,11 +53,16 @@ public:
         if (int32_t(now - retryAt) < 0) return;
         String clientId = String("ESP32RGB-") + deviceMac;
         bool connected = false;
-        if (strlen(MQTT_USERNAME) == 0) connected = mqtt.connect(clientId.c_str());
-        else connected = mqtt.connect(clientId.c_str(), MQTT_USERNAME, MQTT_PASSWORD);
+        if (strlen(MQTT_USERNAME) == 0) {
+            connected = mqtt.connect(clientId.c_str(), availabilityTopic.c_str(), 1, true, "offline");
+        } else {
+            connected = mqtt.connect(clientId.c_str(), MQTT_USERNAME, MQTT_PASSWORD,
+                                     availabilityTopic.c_str(), 1, true, "offline");
+        }
         if (connected) {
             retryDelayMs = 1500;
             mqtt.subscribe(commandTopic.c_str(), 1);
+            mqtt.publish(availabilityTopic.c_str(), "online", true);
             const String registration = String("ESP32RGB/2|") + deviceMac + "|" +
                                         WiFi.localIP().toString() + "|4211";
             mqtt.publish("esp32/register", registration.c_str(), false);
@@ -101,6 +107,7 @@ private:
     String deviceMac;
     String commandTopic;
     String statusTopic;
+    String availabilityTopic;
     CommandHandler commandHandler = nullptr;
     bool enabled = false;
     uint32_t retryAt = 0;
