@@ -135,7 +135,7 @@ class MqttRemoteManager {
             _status.value = "Connecting to TLS broker"
             mqtt.connect(options, null, object : IMqttActionListener {
                 override fun onSuccess(asyncActionToken: IMqttToken) {
-                    _status.value = "Connected • $cleanMac"
+                    _status.value = "Broker connected • ESP32 status unknown"
                 }
 
                 override fun onFailure(asyncActionToken: IMqttToken, exception: Throwable) {
