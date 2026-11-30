@@ -8,14 +8,14 @@ The Android app and companion ESP32 sketch use the same GATT service:
 
 Frame: `EC 53 02 type payloadLength:u16LE payload`.
 
-Implemented commands include CAPS, SWITCH_SET, RGB_SET, EFFECT_SET, RGB_TRANSITION, UPDATE and STATUS_REQUEST. Wi-Fi provisioning uses extension opcodes 0x30 CONFIG, 0x31 STATUS and 0x32 CLEAR.
+Implemented commands include CAPS, SWITCH_SET, RGB_SET, EFFECT_SET, RGB_TRANSITION, UPDATE and STATUS_REQUEST. Wi-Fi provisioning uses extension opcodes 0x30 CONFIG, 0x31 STATUS and 0x32 CLEAR. WIFI_STATUS appends a 32-byte per-device UDP token after the SSID and IP fields.
 
 The Android GATT manager serializes descriptor/characteristic operations and negotiates MTU before sending the larger credential frame. The ESP32 command characteristic requires bonded encrypted writes; Android may show the system Bluetooth pairing prompt on first connection.
 
 ## Network paths
 
 - BLE: direct control and provisioning; remains the fallback path.
-- UDP: same-hotspot discovery on port 4210. Beacon format: `ESP32RGB/2|MAC|IP|4210`.
+- UDP: same-hotspot discovery and local control on port 4210. Beacon format: `ESP32RGB/2|MAC|IP|4210`. Commands prepend the 32-byte random token delivered by encrypted BLE status or MQTT/TLS to the normal Protocol v2 frame. UDP is not encrypted; use only on a trusted WPA2 hotspot.
 - MQTT/TLS: optional remote path. Firmware topic names are `esp32/<MAC>/command` and `esp32/<MAC>/status`. It remains disabled until a private broker hostname, account, and trusted CA certificate are set in `firmware/ESP32_RGB_Controller/MqttConfig.h`.
 
 See [firmware/README.md](../firmware/README.md) for wiring, firmware build and MQTT configuration.
