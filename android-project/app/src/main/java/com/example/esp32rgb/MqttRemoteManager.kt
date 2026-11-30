@@ -83,8 +83,14 @@ class MqttRemoteManager {
                     ProtocolV2.parseFrame(message.payload)?.let { frame ->
                         when (frame.first) {
                             ProtocolV2.CAPS -> ProtocolV2.parseCaps(frame.second)?.let { _candidates.value = it.second }
-                            ProtocolV2.STATUS_MSG, ProtocolV2.UPDATE ->
+                            ProtocolV2.STATUS_MSG ->
                                 ProtocolV2.parseStatus(frame.second)?.let { _deviceStates.value = it }
+                            ProtocolV2.UPDATE ->
+                                ProtocolV2.parseStatus(frame.second)?.let { updates ->
+                                    val merged = _deviceStates.value.associateBy { it.kind to it.id }.toMutableMap()
+                                    updates.forEach { merged[it.kind to it.id] = it }
+                                    _deviceStates.value = merged.values.toList()
+                                }
                         }
                     }
                 }
