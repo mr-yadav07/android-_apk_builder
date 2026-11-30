@@ -65,6 +65,7 @@ class MqttRemoteManager {
             client = mqtt
             mqtt.setCallback(object : MqttCallbackExtended {
                 override fun connectComplete(reconnect: Boolean, serverURI: String) {
+                    if (client !== mqtt) return
                     _status.value = "Broker connected • ESP32 status unknown"
                     try {
                         mqtt.subscribe(statusTopic, 1)
@@ -75,11 +76,13 @@ class MqttRemoteManager {
                 }
 
                 override fun connectionLost(cause: Throwable?) {
+                    if (client !== mqtt) return
                     _status.value = "Connection lost"
                     if (cause != null) Log.w(TAG, "MQTT connection lost", cause)
                 }
 
                 override fun messageArrived(topic: String, message: MqttMessage) {
+                    if (client !== mqtt) return
                     if (topic == availabilityTopic) {
                         val online = String(message.payload, Charsets.UTF_8).equals("online", ignoreCase = true)
                         _status.value = if (online) "Broker connected • ESP32 online" else "Broker connected • ESP32 offline"
@@ -135,10 +138,11 @@ class MqttRemoteManager {
             _status.value = "Connecting to TLS broker"
             mqtt.connect(options, null, object : IMqttActionListener {
                 override fun onSuccess(asyncActionToken: IMqttToken) {
-                    _status.value = "Broker connected • ESP32 status unknown"
+                    if (client === mqtt) _status.value = "Broker connected • ESP32 status unknown"
                 }
 
                 override fun onFailure(asyncActionToken: IMqttToken, exception: Throwable) {
+                    if (client !== mqtt) return
                     _status.value = "Connection failed"
                     Log.e(TAG, "MQTT connect failed", exception)
                 }
