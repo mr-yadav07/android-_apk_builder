@@ -32,7 +32,7 @@ public:
         WiFi.persistent(false);
         WiFi.setAutoReconnect(false);
         udp.begin(DISCOVERY_PORT);
-        if (ssid.length()) startConnect(false);
+        if (ssid.length()) startConnect();
         else setState(DISCONNECTED);
         return true;
     }
@@ -106,7 +106,7 @@ public:
             retryAt = now + retryDelayMs;
         }
         if (ssid.length() && state != CONNECTING && int32_t(now - retryAt) >= 0) {
-            startConnect(true);
+            startConnect();
         }
         if (state == CONNECTING && uint32_t(now - connectStartedAt) > 15000) {
             WiFi.disconnect(false, false);
@@ -133,8 +133,8 @@ public:
         if (!out || capacity < 3) return 0;
         const String shownSsid = connected() ? WiFi.SSID() : ssid;
         const String ip = getIp();
-        const size_t sLen = min<size_t>(shownSsid.length(), 32);
-        const size_t ipLen = min<size_t>(ip.length(), 15);
+        const size_t sLen = shownSsid.length() < 32 ? shownSsid.length() : 32;
+        const size_t ipLen = ip.length() < 15 ? ip.length() : 15;
         const size_t needed = 3 + sLen + ipLen;
         if (capacity < needed) return 0;
         size_t i = 0;
@@ -165,7 +165,7 @@ private:
         }
     }
 
-    void startConnect(bool retry) {
+    void startConnect() {
         if (!ssid.length()) { setState(DISCONNECTED); return; }
         WiFi.mode(WIFI_STA);
         WiFi.begin(ssid.c_str(), password.c_str());
