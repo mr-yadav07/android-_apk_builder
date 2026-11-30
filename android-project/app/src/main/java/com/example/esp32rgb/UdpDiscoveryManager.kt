@@ -13,7 +13,7 @@ import kotlin.concurrent.thread
 data class DiscoveredEsp32(
     val mac: String,
     val ip: String,
-    val controlPort: Int,
+    val udpPort: Int,
     val lastSeenMs: Long
 )
 
