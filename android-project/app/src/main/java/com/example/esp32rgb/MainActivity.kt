@@ -112,17 +112,21 @@ class MainActivity : ComponentActivity() {
                     val candidates = when {
                         bleActive -> bleCandidates
                         mqttActive -> mqttCandidates
-                        else -> udpCandidates.ifEmpty { bleCandidates }
+                        else -> udpCandidates.ifEmpty { bleCandidates.ifEmpty { mqttCandidates } }
                     }
                     val deviceStates = when {
                         bleActive -> bleStates
                         mqttActive -> mqttStates
-                        else -> udpStates.ifEmpty { bleStates }
+                        else -> udpStates.ifEmpty { bleStates.ifEmpty { mqttStates } }
                     }
                     val wifiStatus = when {
                         bleActive -> bleWifiStatus
                         mqttActive -> mqttWifiStatus
-                        else -> if (udpWifiStatus == "Unknown") bleWifiStatus else udpWifiStatus
+                        else -> when {
+                            udpWifiStatus != "Unknown" -> udpWifiStatus
+                            bleWifiStatus != "Not configured" -> bleWifiStatus
+                            else -> mqttWifiStatus
+                        }
                     }
                     val activeMac = when {
                         bleActive -> bleWifiMac.ifBlank { bleMac }
