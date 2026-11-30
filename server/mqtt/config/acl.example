@@ -1,0 +1,13 @@
+# Replace placeholders with actual MQTT usernames and the exact ESP32 MAC.
+# Device username is configured in firmware/MqttConfig.h.
+user ESP32_DEVICE_MAC
+topic write esp32/register
+topic write esp32/ESP32_DEVICE_MAC/status
+topic write esp32/ESP32_DEVICE_MAC/availability
+topic read esp32/ESP32_DEVICE_MAC/command
+
+# Android app account: used in the app's Remote MQTT dialog.
+user ESP32_ANDROID_APP
+topic read esp32/+/status
+topic read esp32/+/availability
+topic write esp32/+/command
