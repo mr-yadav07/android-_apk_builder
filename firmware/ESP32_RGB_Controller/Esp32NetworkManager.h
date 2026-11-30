@@ -62,6 +62,8 @@ public:
             std::lock_guard<std::mutex> lock(pendingMutex);
             pendingClear = true;
             pendingConfig = false;
+            pendingSsid = "";
+            pendingPassword = "";
             return true;
         }
         if (type != WIFI_CONFIG || payload == nullptr || length < 2) return false;
