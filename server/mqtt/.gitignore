@@ -1,0 +1,6 @@
+config/passwords
+config/acl
+certs/*.pem
+data/
+log/
+.env
