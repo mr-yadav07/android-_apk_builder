@@ -25,6 +25,7 @@ class MqttRemoteManager {
     private var client: MqttAsyncClient? = null
     private var commandTopic: String = ""
     private var statusTopic: String = ""
+    private var availabilityTopic: String = ""
 
     private val _status = MutableStateFlow("Disconnected")
     val status: StateFlow<String> = _status
@@ -46,6 +47,7 @@ class MqttRemoteManager {
 
         commandTopic = "esp32/$cleanMac/command"
         statusTopic = "esp32/$cleanMac/status"
+        availabilityTopic = "esp32/$cleanMac/availability"
         return try {
             val mqtt = MqttAsyncClient(
                 "ssl://$cleanHost:$port",
@@ -56,8 +58,10 @@ class MqttRemoteManager {
             mqtt.setCallback(object : MqttCallbackExtended {
                 override fun connectComplete(reconnect: Boolean, serverURI: String) {
                     _status.value = "Connected • $cleanMac"
-                    try { mqtt.subscribe(statusTopic, 1) }
-                    catch (e: Exception) { Log.e(TAG, "Status subscription failed", e) }
+                    try {
+                        mqtt.subscribe(statusTopic, 1)
+                        mqtt.subscribe(availabilityTopic, 1)
+                    } catch (e: Exception) { Log.e(TAG, "MQTT subscription failed", e) }
                 }
 
                 override fun connectionLost(cause: Throwable?) {
@@ -66,6 +70,11 @@ class MqttRemoteManager {
                 }
 
                 override fun messageArrived(topic: String, message: MqttMessage) {
+                    if (topic == availabilityTopic) {
+                        val online = String(message.payload, Charsets.UTF_8).equals("online", ignoreCase = true)
+                        _status.value = if (online) "Broker connected • ESP32 online" else "Broker connected • ESP32 offline"
+                        return
+                    }
                     if (topic != statusTopic) return
                     ProtocolV2.parseFrame(message.payload)?.let { frame ->
                         if (frame.first == ProtocolV2.STATUS_MSG || frame.first == ProtocolV2.UPDATE) {
