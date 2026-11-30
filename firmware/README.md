@@ -25,7 +25,7 @@ GPIO2 and GPIO5 are ESP32 strapping pins. The firmware keeps them to preserve th
 - ESP32 stores credentials in Preferences/NVS; the password is never returned in status frames or UDP beacons.
 - Wi-Fi connects in station mode to the same phone hotspot used by the Android phone.
 - Reconnection is non-blocking and uses bounded backoff.
-- ESP32 broadcasts `ESP32RGB/2|MAC|IP|4211` to UDP port 4210 every two seconds.
+- ESP32 broadcasts `ESP32RGB/2|MAC|IP|4210` to UDP port 4210 every two seconds.
 - Android listens on UDP port 4210 and displays discovered ESP32 IP/MAC alongside BLE Wi-Fi status.
 - BLE remains available for control and provisioning when Wi-Fi is unavailable.
 
