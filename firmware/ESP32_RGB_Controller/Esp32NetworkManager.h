@@ -88,6 +88,7 @@ public:
         WiFi.disconnect(true, true);
         retryAt = 0;
         setState(DISCONNECTED);
+        statusChanged = true;
     }
 
     void tick() {
