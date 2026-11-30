@@ -139,7 +139,7 @@ public:
                 lastBeaconAt = now;
                 sendDiscoveryBeacon();
             }
-            // Local UDP control uses a per-device 128-bit token prepended as 32 hex bytes.
+            // Local UDP envelope: 32-byte per-boot token, 64-bit increasing sequence, then Protocol v2 frame.
             int packetSize = udp.parsePacket();
             if (packetSize > 0) {
                 uint8_t packet[554];
