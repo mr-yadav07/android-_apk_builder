@@ -33,7 +33,7 @@ GPIO2 and GPIO5 are ESP32 strapping pins. The firmware keeps them to preserve th
 
 BLE Wi-Fi extension:
 - `0x30 WIFI_CONFIG`: `ssidLen:u8, passwordLen:u8, SSID bytes, password bytes`
-- `0x31 WIFI_STATUS`: `state:u8, ssidLen:u8, SSID bytes, ipLen:u8, IP bytes, tokenLen:u8, 32-byte token`
+- `0x31 WIFI_STATUS`: `state:u8, ssidLen:u8, SSID bytes, ipLen:u8, IP bytes, tokenLen:u8, 32-byte token, macLen:u8, Wi-Fi MAC bytes`
 - `0x32 WIFI_CLEAR`: empty payload
 
 Wi-Fi credential handling is deferred from the NimBLE callback to the main loop. The command characteristic requires bonded, encrypted writes using LE Secure Connections (Just Works pairing; encrypted but without MITM authentication).
