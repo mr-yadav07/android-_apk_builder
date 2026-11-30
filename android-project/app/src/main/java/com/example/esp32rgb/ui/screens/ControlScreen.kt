@@ -83,7 +83,10 @@ fun MainAppLayout(
                 isScanning = isScanning,
                 onStartScan = onStartScan,
                 onStopScan = onStopScan,
-                onConnect = onConnect
+                onConnect = onConnect,
+                mqttStatus = mqttStatus,
+                onConnectMqtt = onConnectMqtt,
+                onDisconnectMqtt = onDisconnectMqtt
             )
         }
     } else {
@@ -201,12 +204,21 @@ fun ScanScreen(
     isScanning: Boolean,
     onStartScan: () -> Unit,
     onStopScan: () -> Unit,
-    onConnect: (BluetoothDevice) -> Unit
+    onConnect: (BluetoothDevice) -> Unit,
+    mqttStatus: String,
+    onConnectMqtt: (String, Int, String, String, String) -> Unit,
+    onDisconnectMqtt: () -> Unit
 ) {
     // Start scan automatically on screen enter
     LaunchedEffect(Unit) {
         onStartScan()
     }
+    var showMqttDialog by remember { mutableStateOf(false) }
+    var mqttHost by remember { mutableStateOf("") }
+    var mqttPort by remember { mutableStateOf("8883") }
+    var mqttUsername by remember { mutableStateOf("") }
+    var mqttPassword by remember { mutableStateOf("") }
+    var mqttMac by remember { mutableStateOf("") }
 
     Column(
         modifier = Modifier
@@ -228,6 +240,38 @@ fun ScanScreen(
             fontSize = 14.sp,
             modifier = Modifier.padding(bottom = 24.dp)
         )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Remote MQTT: " + mqttStatus, color = Color(0xFF9AA4B2), fontSize = 11.sp, modifier = Modifier.weight(1f))
+            TextButton(onClick = { showMqttDialog = true }) { Text("Remote setup") }
+            if (mqttStatus.startsWith("Connected")) TextButton(onClick = onDisconnectMqtt) { Text("Disconnect") }
+        }
+        if (showMqttDialog) {
+            AlertDialog(
+                onDismissRequest = { showMqttDialog = false },
+                title = { Text("Remote control over MQTT/TLS") },
+                text = {
+                    Column(modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                        OutlinedTextField(value = mqttHost, onValueChange = { mqttHost = it }, label = { Text("Broker hostname") }, singleLine = true)
+                        OutlinedTextField(value = mqttPort, onValueChange = { mqttPort = it.filter(Char::isDigit).take(5) }, label = { Text("TLS port") }, singleLine = true)
+                        OutlinedTextField(value = mqttUsername, onValueChange = { mqttUsername = it }, label = { Text("Username (optional)") }, singleLine = true)
+                        OutlinedTextField(value = mqttPassword, onValueChange = { mqttPassword = it }, label = { Text("Password (optional)") }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                        OutlinedTextField(value = mqttMac, onValueChange = { mqttMac = it }, label = { Text("ESP32 MAC address") }, singleLine = true)
+                        Text("Use the same private broker and credentials configured in the ESP32 MqttConfig.h.", fontSize = 11.sp, color = Color.Gray)
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            val port = mqttPort.toIntOrNull()
+                            if (port != null) onConnectMqtt(mqttHost, port, mqttUsername, mqttPassword, mqttMac)
+                            showMqttDialog = false
+                        },
+                        enabled = mqttHost.isNotBlank() && mqttMac.isNotBlank() && (mqttPort.toIntOrNull() ?: 0) in 1..65535
+                    ) { Text("Connect") }
+                },
+                dismissButton = { TextButton(onClick = { showMqttDialog = false }) { Text("Cancel") } }
+            )
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
