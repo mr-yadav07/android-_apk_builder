@@ -135,6 +135,7 @@ class UdpDiscoveryManager {
             }
             ProtocolV2.WIFI_STATUS -> {
                 val p = frame.second
+                _wifiDeviceMac.value = ""
                 if (p.size >= 3) {
                     val state = p[0].toInt() and 0xFF
                     val label = when (state) { 0 -> "Disconnected"; 1 -> "Connecting"; 2 -> "Connected"; 3 -> "Reconnecting"; else -> "Unknown" }
