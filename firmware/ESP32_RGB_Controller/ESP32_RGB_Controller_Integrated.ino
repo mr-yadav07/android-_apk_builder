@@ -344,6 +344,7 @@ static void sendWifiStatus() {
 void loop() {
   network.tick();
   remoteRelay.tick();
+  if (remoteRelay.takeConnected()) { sendStatus(); sendWifiStatus(); }
   if (network.takeStatusChanged()) wantWifiStatus=true;
   if (wantCaps) { wantCaps=false; sendCaps(); }
   if (wantStatus) { wantStatus=false; sendStatus(); }
