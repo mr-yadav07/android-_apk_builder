@@ -69,6 +69,8 @@ class BleManager(private val context: Context) {
     val lastCommand: StateFlow<String> = _lastCommand
     private val _deviceName = MutableStateFlow("ESP32")
     val deviceName: StateFlow<String> = _deviceName
+    private val _deviceMac = MutableStateFlow("")
+    val deviceMac: StateFlow<String> = _deviceMac
     private val _candidates = MutableStateFlow<List<ProtocolV2.Candidate>>(emptyList())
     val candidates: StateFlow<List<ProtocolV2.Candidate>> = _candidates
     private val _deviceStates = MutableStateFlow<List<ProtocolV2.DeviceState>>(emptyList())
@@ -119,6 +121,7 @@ class BleManager(private val context: Context) {
         stopScanning()
         closeGatt()
         lastDevice = device
+        _deviceMac.value = device.address
         shouldReconnect = true
         reconnectDelay = 1500L
         _connectionState.value = ConnectionState.CONNECTING
