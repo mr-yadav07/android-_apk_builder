@@ -75,6 +75,8 @@ class BleManager(private val context: Context) {
     val deviceStates: StateFlow<List<ProtocolV2.DeviceState>> = _deviceStates
     private val _wifiStatus = MutableStateFlow("Not configured")
     val wifiStatus: StateFlow<String> = _wifiStatus
+    private val _udpToken = MutableStateFlow("")
+    val udpToken: StateFlow<String> = _udpToken
 
     private val scanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
@@ -274,6 +276,11 @@ class BleManager(private val context: Context) {
                             val ipLen = p[ssidEnd].toInt() and 0xFF
                             val ipEnd = ssidEnd + 1 + ipLen
                             val ip = if (ipEnd <= p.size) p.copyOfRange(ssidEnd + 1, ipEnd).toString(Charsets.UTF_8) else ""
+                            if (ipEnd < p.size) {
+                                val tokenLen = p[ipEnd].toInt() and 0xFF
+                                val tokenEnd = ipEnd + 1 + tokenLen
+                                if (tokenEnd <= p.size) _udpToken.value = p.copyOfRange(ipEnd + 1, tokenEnd).toString(Charsets.UTF_8)
+                            }
                             listOf(label, ssid, ip).filter { it.isNotBlank() }.joinToString(" • ")
                         } else label
                     } else label
