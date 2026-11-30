@@ -36,19 +36,17 @@ public:
         ssid = prefs.getString("ssid", "");
         password = prefs.getString("pass", "");
         WiFi.mode(WIFI_STA); // Start the radio before drawing the per-device random token.
-        udpToken = prefs.getString("udpkey", "");
-        if (udpToken.length() != 32) {
-            static const char HEX[] = "0123456789ABCDEF";
-            uint8_t randomBytes[16];
-            esp_fill_random(randomBytes, sizeof(randomBytes));
-            udpToken = "";
-            udpToken.reserve(32);
-            for (size_t i = 0; i < sizeof(randomBytes); ++i) {
-                udpToken += HEX[randomBytes[i] >> 4];
-                udpToken += HEX[randomBytes[i] & 0x0F];
-            }
-            prefs.putString("udpkey", udpToken);
+        // Rotate the UDP secret on every boot so captured packets cannot be replayed after reboot.
+        static const char HEX[] = "0123456789ABCDEF";
+        uint8_t randomBytes[16];
+        esp_fill_random(randomBytes, sizeof(randomBytes));
+        udpToken = "";
+        udpToken.reserve(32);
+        for (size_t i = 0; i < sizeof(randomBytes); ++i) {
+            udpToken += HEX[randomBytes[i] >> 4];
+            udpToken += HEX[randomBytes[i] & 0x0F];
         }
+        lastUdpSequence = 0;
         WiFi.persistent(false);
         WiFi.setAutoReconnect(false);
         udp.begin(DISCOVERY_PORT);
@@ -144,18 +142,26 @@ public:
             // Local UDP control uses a per-device 128-bit token prepended as 32 hex bytes.
             int packetSize = udp.parsePacket();
             if (packetSize > 0) {
-                uint8_t packet[546];
+                uint8_t packet[554];
                 if (packetSize <= int(sizeof(packet))) {
                     const int received = udp.read(packet, sizeof(packet));
-                    if (received >= 38 && udpToken.length() == 32 &&
-                        memcmp(packet, udpToken.c_str(), 32) == 0 &&
-                        packet[32] == 0xEC && packet[33] == 0x53 && packet[34] == 2 &&
-                        packet[35] != WIFI_CONFIG && packet[35] != WIFI_CLEAR && commandHandler) {
-                        lastUdpPeer = udp.remoteIP();
-                        lastUdpPeerPort = udp.remotePort();
-                        lastUdpPeerAt = now;
-                        hasUdpPeer = true;
-                        commandHandler(packet + 32, size_t(received - 32));
+                    if (received >= 46 && udpToken.length() == 32 &&
+                        memcmp(packet, udpToken.c_str(), 32) == 0) {
+                        uint64_t sequence = 0;
+                        for (uint8_t n = 0; n < 8; ++n) sequence |= uint64_t(packet[32 + n]) << (8 * n);
+                        const size_t frameOffset = 40;
+                        if (sequence > lastUdpSequence &&
+                            packet[frameOffset] == 0xEC && packet[frameOffset + 1] == 0x53 &&
+                            packet[frameOffset + 2] == 2 &&
+                            packet[frameOffset + 3] != WIFI_CONFIG && packet[frameOffset + 3] != WIFI_CLEAR &&
+                            commandHandler) {
+                            lastUdpSequence = sequence;
+                            lastUdpPeer = udp.remoteIP();
+                            lastUdpPeerPort = udp.remotePort();
+                            lastUdpPeerAt = now;
+                            hasUdpPeer = true;
+                            commandHandler(packet + frameOffset, size_t(received - frameOffset));
+                        }
                     }
                 } else {
                     while (udp.available()) udp.read();
@@ -237,6 +243,7 @@ private:
     uint16_t lastUdpPeerPort = 0;
     uint32_t lastUdpPeerAt = 0;
     bool hasUdpPeer = false;
+    uint64_t lastUdpSequence = 0;
     State state = DISCONNECTED;
     bool statusChanged = false;
     uint32_t retryAt = 0;
