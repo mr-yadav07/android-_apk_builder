@@ -127,12 +127,12 @@ class MainActivity : ComponentActivity() {
                     val activeMac = when {
                         bleActive -> bleWifiMac.ifBlank { bleMac }
                         mqttActive -> mqttWifiMac.ifBlank { mqttMac }
-                        else -> udpWifiMac.ifBlank { bleWifiMac.ifBlank { bleMac.ifBlank { udpDevices.singleOrNull()?.mac ?: "" } } }
+                        else -> udpWifiMac.ifBlank { mqttWifiMac.ifBlank { bleWifiMac.ifBlank { bleMac.ifBlank { udpDevices.singleOrNull()?.mac ?: "" } } } }
                     }
                     val udpToken = when {
                         bleActive -> bleUdpToken
                         mqttActive -> mqttUdpToken
-                        else -> bleUdpToken
+                        else -> bleUdpToken.ifBlank { mqttUdpToken }
                     }
                     val localUdpReady = activeMac.isNotBlank() && udpToken.isNotBlank() &&
                         udpDevices.any { it.mac.equals(activeMac, ignoreCase = true) }
