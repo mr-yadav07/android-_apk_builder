@@ -46,7 +46,7 @@ The integrated sketch includes `Esp32MqttRelay.h` and `MqttConfig.h`. The Androi
 4. Configure broker ACLs so this device can publish `esp32/register`, publish `esp32/<MAC>/status` and `esp32/<MAC>/availability`, and subscribe only to `esp32/<MAC>/command`.
 5. Enter the same broker hostname and TLS port plus the Android app account username/password and device MAC in the Android app's **Configure remote MQTT** dialog. The Android app account is separate from the ESP32 device account.
 
-No `setInsecure()` TLS bypass is used. The Android client validates the broker certificate using the Android system trust store; the ESP32 validates it using the CA certificate in `MqttConfig.h`. Commands are binary Protocol v2 frames, so BLE and MQTT use the same command parser. Status/feedback frames and retained online/offline presence are published to the device's status and availability topics. Do not deploy on a public anonymous broker for production devices.
+No `setInsecure()` TLS bypass is used. The Android client validates the broker certificate using the Android system trust store; the ESP32 validates it using the CA certificate in `MqttConfig.h`. Commands are binary Protocol v2 frames, so BLE and MQTT use the same command parser. Status/feedback frames and retained online/offline presence are published to the device's status and availability topics. Do not deploy on a public anonymous broker for production devices. A private Mosquitto VPS deployment template is in `server/mqtt/`; use separate device and Android app accounts from its ACL example.
 
 ## Build
 
