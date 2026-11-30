@@ -42,6 +42,11 @@ class BleManager(private val context: Context) {
     private var lastDevice: BluetoothDevice? = null
     private var shouldReconnect = false
     private var reconnectDelay = 1500L
+    private var rgbRed = 255
+    private var rgbGreen = 0
+    private var rgbBlue = 255
+    private var rgbBrightness = 200
+    private var rgbPower = true
 
     private val _connectionState = MutableStateFlow(ConnectionState.DISCONNECTED)
     val connectionState: StateFlow<ConnectionState> = _connectionState
@@ -229,28 +234,25 @@ class BleManager(private val context: Context) {
     fun writeCommand(command: String): Boolean {
         val packet = when {
             command.startsWith("POWER:") -> {
-                val on = command.substringAfter(':').toIntOrNull() != 0
-                ProtocolV2.rgbSet(1, 255, 0, 255, 200, on)
+                rgbPower = command.substringAfter(':').toIntOrNull() != 0
+                ProtocolV2.rgbSet(1, rgbRed, rgbGreen, rgbBlue, rgbBrightness, rgbPower)
             }
             command.startsWith("BRIGHT:") -> {
-                val value = command.substringAfter(':').toIntOrNull() ?: return false
-                ProtocolV2.rgbSet(1, 255, 0, 255, value, true)
+                rgbBrightness = command.substringAfter(':').toIntOrNull()?.coerceIn(0, 255) ?: return false
+                ProtocolV2.rgbSet(1, rgbRed, rgbGreen, rgbBlue, rgbBrightness, rgbPower)
             }
             command.startsWith("COLOR:") -> {
                 val c = command.substringAfter(':').split(',').mapNotNull { it.toIntOrNull() }
                 if (c.size != 3) return false
-                ProtocolV2.rgbSet(1, c[0], c[1], c[2], 200, true)
+                rgbRed = c[0].coerceIn(0, 255); rgbGreen = c[1].coerceIn(0, 255); rgbBlue = c[2].coerceIn(0, 255)
+                ProtocolV2.rgbSet(1, rgbRed, rgbGreen, rgbBlue, rgbBrightness, true)
             }
             command.startsWith("EFFECT:") -> {
                 val uiEffect = command.substringAfter(':').toIntOrNull() ?: return false
-                // UI indices: 2 Rainbow, 3 Breathe, 4 Chase. Firmware: 1 Rainbow, 2 Pulse, 4 Chase.
                 val firmwareEffect = when (uiEffect) { 2 -> 1; 3 -> 2; 4 -> 4; else -> return true }
                 ProtocolV2.effectSet(1, firmwareEffect, 128)
             }
-            command.startsWith("RELAY:") -> {
-                val on = command.substringAfter(':').toIntOrNull() != 0
-                ProtocolV2.switchSet(2, on)
-            }
+            command.startsWith("RELAY:") -> ProtocolV2.switchSet(2, command.substringAfter(':').toIntOrNull() != 0)
             else -> return false
         }
         return sendFrame(packet, command)
