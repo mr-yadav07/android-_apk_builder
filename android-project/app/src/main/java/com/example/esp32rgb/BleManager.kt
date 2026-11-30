@@ -299,7 +299,7 @@ class BleManager(private val context: Context) {
                                     }
                                 }
                             }
-                            listOf(label, ssid, ip).filter { it.isNotBlank() }.joinToString(" • ")
+                            listOf(label, ssid, ip, _wifiDeviceMac.value).filter { it.isNotBlank() }.joinToString(" • ")
                         } else label
                     } else label
                 }
