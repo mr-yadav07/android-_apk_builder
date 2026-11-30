@@ -30,6 +30,7 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var bleManager: BleManager
     private lateinit var udpDiscoveryManager: UdpDiscoveryManager
+    private lateinit var mqttRemoteManager: MqttRemoteManager
 
     // Permission state tracker
     private var permissionsGranted by mutableStateOf(false)
@@ -72,6 +73,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         bleManager = BleManager(applicationContext)
         udpDiscoveryManager = UdpDiscoveryManager()
+        mqttRemoteManager = MqttRemoteManager()
         udpDiscoveryManager.start()
         checkPermissions()
 
@@ -88,6 +90,7 @@ class MainActivity : ComponentActivity() {
                     val wifiStatus by bleManager.wifiStatus.collectAsState()
                     val udpDevices by udpDiscoveryManager.devices.collectAsState()
                     val localNetworkStatus = udpDevices.joinToString { it.ip + " (" + it.mac + ")" }
+                    val mqttStatus by mqttRemoteManager.status.collectAsState()
 
                     MainAppLayout(
                         connectionState = connectionState,
@@ -96,6 +99,7 @@ class MainActivity : ComponentActivity() {
                         lastCommand = lastCommand,
                         wifiStatus = wifiStatus,
                         localNetworkStatus = localNetworkStatus,
+                        mqttStatus = mqttStatus,
                         permissionsGranted = permissionsGranted,
                         bluetoothEnabled = isBluetoothEnabled(),
                         onRequestPermissions = { requestPermissions() },
@@ -109,14 +113,25 @@ class MainActivity : ComponentActivity() {
                         },
                         onClearWifi = { bleManager.clearWifiCredentials() },
                         onSetRelay = { on ->
-                            if (!bleManager.setRelay(on)) Toast.makeText(this, "Relay command failed", Toast.LENGTH_SHORT).show()
+                            val frame = bleManager.encodeRelay(on)
+                            val bleSent = bleManager.connectionState.value == ConnectionState.CONNECTED &&
+                                bleManager.sendRawFrame(frame, "RELAY:" + if (on) "1" else "0")
+                            val mqttSent = if (!bleSent) mqttRemoteManager.publishCommand(frame) else false
+                            if (!bleSent && !mqttSent) Toast.makeText(this, "Relay command failed", Toast.LENGTH_SHORT).show()
                         },
-                        onWriteCommand = { cmd -> 
-                            val success = bleManager.writeCommand(cmd)
-                            if (!success) {
-                                Toast.makeText(this, "Write failed", Toast.LENGTH_SHORT).show()
+                        onWriteCommand = { cmd ->
+                            val frame = bleManager.encodeCommand(cmd)
+                            val bleSent = frame != null && bleManager.connectionState.value == ConnectionState.CONNECTED &&
+                                bleManager.sendRawFrame(frame, cmd)
+                            val mqttSent = if (!bleSent && frame != null) mqttRemoteManager.publishCommand(frame) else false
+                            if (!bleSent && !mqttSent) Toast.makeText(this, "No BLE or MQTT connection", Toast.LENGTH_SHORT).show()
+                        },
+                        onConnectMqtt = { host, port, username, password, mac ->
+                            if (!mqttRemoteManager.connect(host, port, username, password, mac)) {
+                                Toast.makeText(this, "MQTT settings invalid", Toast.LENGTH_SHORT).show()
                             }
                         },
+                        onDisconnectMqtt = { mqttRemoteManager.disconnect() },
                         onOpenSettings = { openAppSettings() }
                     )
                 }
@@ -127,6 +142,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         if (::udpDiscoveryManager.isInitialized) udpDiscoveryManager.stop()
         if (::bleManager.isInitialized) bleManager.disconnect()
+        if (::mqttRemoteManager.isInitialized) mqttRemoteManager.disconnect()
         super.onDestroy()
     }
 
