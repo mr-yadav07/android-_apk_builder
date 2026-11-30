@@ -59,6 +59,7 @@ class MqttRemoteManager {
         _candidates.value = emptyList()
         _wifiStatus.value = "Unknown"
         _udpToken.value = ""
+        _wifiDeviceMac.value = ""
 
         _deviceMac.value = cleanMac
         commandTopic = "esp32/$cleanMac/command"
@@ -210,6 +211,5 @@ class MqttRemoteManager {
         }
         _status.value = "Disconnected"
         _deviceMac.value = ""
-        _udpToken.value = ""
     }
 }
