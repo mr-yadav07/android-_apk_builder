@@ -63,6 +63,7 @@ public:
             retryDelayMs = 1500;
             mqtt.subscribe(commandTopic.c_str(), 1);
             mqtt.publish(availabilityTopic.c_str(), "online", true);
+            justConnected = true;
             const String registration = String("ESP32RGB/2|") + deviceMac + "|" +
                                         WiFi.localIP().toString() + "|4211";
             mqtt.publish("esp32/register", registration.c_str(), false);
@@ -71,6 +72,12 @@ public:
             retryDelayMs = retryDelayMs < 15000 ? retryDelayMs * 2 : 30000;
         }
 #endif
+    }
+
+    bool takeConnected() {
+        const bool value = justConnected;
+        justConnected = false;
+        return value;
     }
 
     bool connected() const {
@@ -110,6 +117,7 @@ private:
     String availabilityTopic;
     CommandHandler commandHandler = nullptr;
     bool enabled = false;
+    bool justConnected = false;
     uint32_t retryAt = 0;
     uint32_t retryDelayMs = 1500;
 };
