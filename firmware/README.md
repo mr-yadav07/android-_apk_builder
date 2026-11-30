@@ -27,11 +27,13 @@ GPIO2 and GPIO5 are ESP32 strapping pins. The firmware keeps them to preserve th
 - Reconnection is non-blocking and uses bounded backoff.
 - ESP32 broadcasts `ESP32RGB/2|MAC|IP|4210` to UDP port 4210 every two seconds.
 - Android listens on UDP port 4210 and displays discovered ESP32 IP/MAC alongside BLE Wi-Fi status.
-- BLE remains available for control and provisioning when Wi-Fi is unavailable.
+- Local UDP control uses the same Protocol v2 frames, prefixed by a per-device 128-bit random token (32 uppercase hex bytes). The token is stored in NVS and delivered only in WIFI_STATUS over the encrypted BLE connection or MQTT/TLS; it is never placed in discovery beacons.
+- The app routes commands over BLE first, then authenticated local UDP when the ESP32 is discovered on the same hotspot, then MQTT/TLS for remote control.
+- UDP payloads are not encrypted; the token authenticates commands but can be exposed on an untrusted LAN. Use UDP only on a trusted WPA2 hotspot. Use MQTT/TLS or BLE on untrusted networks.
 
 BLE Wi-Fi extension:
 - `0x30 WIFI_CONFIG`: `ssidLen:u8, passwordLen:u8, SSID bytes, password bytes`
-- `0x31 WIFI_STATUS`: `state:u8, ssidLen:u8, SSID bytes, ipLen:u8, IP bytes`
+- `0x31 WIFI_STATUS`: `state:u8, ssidLen:u8, SSID bytes, ipLen:u8, IP bytes, tokenLen:u8, 32-byte token`
 - `0x32 WIFI_CLEAR`: empty payload
 
 Wi-Fi credential handling is deferred from the NimBLE callback to the main loop. The command characteristic requires bonded, encrypted writes using LE Secure Connections (Just Works pairing; encrypted but without MITM authentication).
@@ -61,6 +63,6 @@ arduino-cli lib install NimBLE-Arduino
 arduino-cli lib install Adafruit NeoPixel
 arduino-cli lib install PubSubClient
 arduino-cli compile --fqbn esp32:esp32:esp32 firmware/ESP32_RGB_Controller
-``
+```
 
 NVS does not encrypt stored Wi-Fi credentials by default. Enable ESP32 flash encryption and secure boot for production manufacturing. The source is not yet verified on a physical ESP32/relay/LED strip. The GitHub CI compile result is the next software validation gate.
