@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -55,6 +56,7 @@ fun MainAppLayout(
     wifiStatus: String,
     localNetworkStatus: String,
     mqttStatus: String,
+    candidates: List<ProtocolV2.Candidate>,
     permissionsGranted: Boolean,
     bluetoothEnabled: Boolean,
     onRequestPermissions: () -> Unit,
@@ -69,6 +71,7 @@ fun MainAppLayout(
     onSetRelay: (Boolean) -> Unit,
     onConnectMqtt: (String, Int, String, String, String) -> Unit,
     onDisconnectMqtt: () -> Unit,
+    onSelectRgb: (Int) -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val remoteSession = mqttStatus.startsWith("Connected") || mqttStatus.startsWith("Connecting")
@@ -96,6 +99,8 @@ fun MainAppLayout(
             wifiStatus = wifiStatus,
             localNetworkStatus = localNetworkStatus,
             mqttStatus = mqttStatus,
+            rgbCandidates = candidates.filter { it.kind == ProtocolV2.RGB_KIND },
+            onSelectRgb = onSelectRgb,
             onDisconnect = onDisconnect,
             onWriteCommand = onWriteCommand,
             onConfigureWifi = onConfigureWifi,
@@ -402,6 +407,8 @@ fun ActiveControlScreen(
     wifiStatus: String,
     localNetworkStatus: String,
     mqttStatus: String,
+    rgbCandidates: List<ProtocolV2.Candidate>,
+    onSelectRgb: (Int) -> Unit,
     onDisconnect: () -> Unit,
     onWriteCommand: (String) -> Unit,
     onConfigureWifi: (String, String) -> Unit,
@@ -415,6 +422,13 @@ fun ActiveControlScreen(
     var brightness by remember { mutableStateOf(200f) }
     var selectedEffect by remember { mutableStateOf(1) } // 0=Off, 1=Solid, 2=Rainbow, 3=Breathe, 4=Chase
     var relayOn by remember { mutableStateOf(false) }
+    var selectedRgbId by remember { mutableStateOf(1) }
+    LaunchedEffect(rgbCandidates) {
+        if (rgbCandidates.isNotEmpty() && rgbCandidates.none { it.id == selectedRgbId }) {
+            selectedRgbId = rgbCandidates.first().id
+            onSelectRgb(selectedRgbId)
+        }
+    }
     var showWifiDialog by remember { mutableStateOf(false) }
     var wifiSsid by remember { mutableStateOf("") }
     var wifiPassword by remember { mutableStateOf("") }
@@ -498,6 +512,24 @@ fun ActiveControlScreen(
             }
         }
 
+        if (rgbCandidates.isNotEmpty()) {
+            Text("RGB output", color = Color(0xFF9AA4B2), fontSize = 11.sp)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                rgbCandidates.forEach { candidate ->
+                    FilterChip(
+                        selected = selectedRgbId == candidate.id,
+                        onClick = {
+                            selectedRgbId = candidate.id
+                            onSelectRgb(candidate.id)
+                        },
+                        label = { Text(candidate.name + " · " + candidate.ledCount + " LEDs") }
+                    )
+                }
+            }
+        }
         Row(
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
