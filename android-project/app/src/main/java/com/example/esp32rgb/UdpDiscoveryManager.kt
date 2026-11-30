@@ -1,5 +1,6 @@
 package com.example.esp32rgb
 
+import android.content.Context
 import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,7 +25,7 @@ data class DiscoveredEsp32(
  * Receives ESP32RGB/2 UDP beacons on port 4210.
  * Runs on a dedicated thread; socket close unblocks receive() during stop().
  */
-class UdpDiscoveryManager {
+class UdpDiscoveryManager(private val context: Context) {
     companion object {
         private const val TAG = "UdpDiscovery"
         private const val PORT = 4210
