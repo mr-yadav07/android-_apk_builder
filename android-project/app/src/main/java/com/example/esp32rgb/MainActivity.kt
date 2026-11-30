@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -144,6 +145,7 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(localUdpReady, activeMac, udpToken) {
                         if (localUdpReady) {
                             udpDiscoveryManager.sendCommand(activeMac, udpToken, ProtocolV2.emptyRequest(ProtocolV2.CAPS_REQUEST))
+                            delay(100)
                             udpDiscoveryManager.sendCommand(activeMac, udpToken, ProtocolV2.emptyRequest(ProtocolV2.STATUS_REQUEST))
                         }
                     }
