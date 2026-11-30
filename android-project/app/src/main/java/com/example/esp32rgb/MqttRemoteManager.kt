@@ -49,6 +49,9 @@ class MqttRemoteManager {
         if (cleanHost.isBlank() || port !in 1..65535 ||
             !cleanMac.matches(Regex("(?i)^([0-9A-F]{2}:){5}[0-9A-F]{2}$"))) return false
         disconnect()
+        _deviceStates.value = emptyList()
+        _candidates.value = emptyList()
+        _wifiStatus.value = "Unknown"
 
         commandTopic = "esp32/$cleanMac/command"
         statusTopic = "esp32/$cleanMac/status"
