@@ -76,7 +76,8 @@ public:
         prefs.putString("ssid", ssid);
         prefs.putString("pass", password);
         retryDelayMs = 1500;
-        startConnect(false);
+        startConnect();
+        statusChanged = true;
         return true;
     }
 
