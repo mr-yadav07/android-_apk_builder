@@ -4,6 +4,7 @@ import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.eclipse.paho.client.mqttv3.IMqttActionListener
+import org.eclipse.paho.client.mqttv3.IMqttDeliveryToken
 import org.eclipse.paho.client.mqttv3.IMqttToken
 import org.eclipse.paho.client.mqttv3.MqttAsyncClient
 import org.eclipse.paho.client.mqttv3.MqttCallbackExtended
@@ -73,7 +74,7 @@ class MqttRemoteManager {
                     }
                 }
 
-                override fun deliveryComplete(token: IMqttToken) = Unit
+                override fun deliveryComplete(token: IMqttDeliveryToken) = Unit
             })
 
             val options = MqttConnectOptions().apply {
@@ -91,8 +92,6 @@ class MqttRemoteManager {
             mqtt.connect(options, null, object : IMqttActionListener {
                 override fun onSuccess(asyncActionToken: IMqttToken) {
                     _status.value = "Connected • $cleanMac"
-                    try { mqtt.subscribe(statusTopic, 1) }
-                    catch (e: Exception) { Log.e(TAG, "Status subscription failed", e) }
                 }
 
                 override fun onFailure(asyncActionToken: IMqttToken, exception: Throwable) {
