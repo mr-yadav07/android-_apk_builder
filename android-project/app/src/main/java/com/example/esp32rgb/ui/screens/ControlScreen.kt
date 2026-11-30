@@ -79,23 +79,21 @@ fun MainAppLayout(
 ) {
     val remoteSession = localUdpReady || mqttStatus.startsWith("Connected") || mqttStatus.startsWith("Broker connected") || mqttStatus.startsWith("Connecting")
     if (connectionState == ConnectionState.DISCONNECTED && !remoteSession) {
-        if (!permissionsGranted) {
-            PermissionRequiredScreen(onRequestPermissions, onOpenSettings)
-        } else {
-            ScanScreen(
-                scannedDevices = scannedDevices,
+        ScanScreen(
+                scannedDevices = if (permissionsGranted) scannedDevices else emptyList(),
                 isScanning = isScanning,
                 onStartScan = onStartScan,
                 onStopScan = onStopScan,
                 onConnect = onConnect,
-                bluetoothEnabled = bluetoothEnabled,
+                bluetoothEnabled = bluetoothEnabled && permissionsGranted,
                 onEnableBluetooth = onEnableBluetooth,
+                permissionsGranted = permissionsGranted,
+                onRequestPermissions = onRequestPermissions,
                 localNetworkStatus = localNetworkStatus,
                 mqttStatus = mqttStatus,
                 onConnectMqtt = onConnectMqtt,
                 onDisconnectMqtt = onDisconnectMqtt
             )
-        }
     } else {
         ActiveControlScreen(
             connectionState = connectionState,
@@ -218,14 +216,16 @@ fun ScanScreen(
     onConnect: (BluetoothDevice) -> Unit,
     bluetoothEnabled: Boolean,
     onEnableBluetooth: () -> Unit,
+    permissionsGranted: Boolean,
+    onRequestPermissions: () -> Unit,
     localNetworkStatus: String,
     mqttStatus: String,
     onConnectMqtt: (String, Int, String, String, String) -> Unit,
     onDisconnectMqtt: () -> Unit
 ) {
     // Start scan automatically on screen enter
-    LaunchedEffect(bluetoothEnabled) {
-        if (bluetoothEnabled) onStartScan() else onStopScan()
+    LaunchedEffect(bluetoothEnabled, permissionsGranted) {
+        if (bluetoothEnabled && permissionsGranted) onStartScan() else onStopScan()
     }
     var showMqttDialog by remember { mutableStateOf(false) }
     var mqttHost by remember { mutableStateOf("") }
@@ -262,7 +262,12 @@ fun ScanScreen(
                 modifier = Modifier.padding(bottom = 8.dp)
             )
         }
-        if (!bluetoothEnabled) {
+        if (!permissionsGranted) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("BLE permission is required only for scanning and provisioning. Remote MQTT can still work.", color = Color(0xFFFFB800), fontSize = 11.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = onRequestPermissions) { Text("Grant BLE access") }
+            }
+        } else if (!bluetoothEnabled) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Bluetooth is off. Local UDP and remote MQTT can still work.", color = Color(0xFFFFB800), fontSize = 11.sp, modifier = Modifier.weight(1f))
                 TextButton(onClick = onEnableBluetooth) { Text("Enable") }
@@ -332,7 +337,17 @@ fun ScanScreen(
                 .background(Color(0xFF08080C))
                 .border(1.dp, Color(0xFF1A1A24), RoundedCornerShape(16.dp))
         ) {
-            if (!bluetoothEnabled) {
+            if (!permissionsGranted) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text("BLE permission not granted", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Use Remote setup for MQTT/TLS, or grant BLE access to scan and provision the ESP32.", color = Color(0xFF6A6A80), fontSize = 12.sp, textAlign = TextAlign.Center)
+                    TextButton(onClick = onRequestPermissions) { Text("Grant BLE access") }
+                }
+            } else if (!bluetoothEnabled) {
                 Column(
                     modifier = Modifier.fillMaxSize().padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
