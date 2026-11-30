@@ -331,8 +331,11 @@ class BleManager(private val context: Context) {
         return valid
     }
 
-    fun encodeRelay(on: Boolean): ByteArray {
-        val relayId = _candidates.value.firstOrNull { it.kind == ProtocolV2.SWITCH_KIND }?.id ?: 2
+    fun encodeRelay(
+        on: Boolean,
+        knownCandidates: List<ProtocolV2.Candidate> = _candidates.value
+    ): ByteArray {
+        val relayId = knownCandidates.firstOrNull { it.kind == ProtocolV2.SWITCH_KIND }?.id ?: 2
         return ProtocolV2.switchSet(relayId, on)
     }
 
