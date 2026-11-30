@@ -80,7 +80,7 @@ public:
         return value;
     }
 
-    bool connected() const {
+    bool connected() {
 #if MQTT_ENABLE
         return enabled && mqtt.connected();
 #else
