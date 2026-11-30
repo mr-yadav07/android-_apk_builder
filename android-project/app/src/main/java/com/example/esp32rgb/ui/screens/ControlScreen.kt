@@ -435,13 +435,18 @@ fun ActiveControlScreen(
     }
     LaunchedEffect(deviceStates, selectedRgbId) {
         deviceStates.firstOrNull { it.kind == ProtocolV2.SWITCH_KIND }?.let { relayOn = it.on }
-        deviceStates.firstOrNull { it.kind == ProtocolV2.RGB_KIND && it.id == selectedRgbId }?.let {
+        val rgbState = deviceStates.firstOrNull { it.kind == ProtocolV2.RGB_KIND && it.id == selectedRgbId }
+        rgbState?.let {
             rawColor = Color(it.red / 255f, it.green / 255f, it.blue / 255f)
             brightness = it.brightness.toFloat()
             powerState = it.on
         }
-        deviceStates.firstOrNull { it.kind == ProtocolV2.EFFECT_KIND && it.id == selectedRgbId }?.let {
-            selectedEffect = when (it.effect) { 0 -> 1; 1 -> 2; 2 -> 3; 4 -> 4; else -> selectedEffect }
+        if (rgbState != null && !rgbState.on) {
+            selectedEffect = 0
+        } else {
+            deviceStates.firstOrNull { it.kind == ProtocolV2.EFFECT_KIND && it.id == selectedRgbId }?.let {
+                selectedEffect = when (it.effect) { 0 -> 1; 1 -> 2; 2 -> 3; 4 -> 4; else -> selectedEffect }
+            }
         }
     }
     var showWifiDialog by remember { mutableStateOf(false) }
