@@ -5,6 +5,8 @@
 #include <WiFiUdp.h>
 #include <Preferences.h>
 #include <mutex>
+#include <cstring>
+#include <esp_system.h>
 
 /**
  * Non-blocking Wi-Fi station manager for ESP32 RGB Controller.
@@ -25,10 +27,27 @@ public:
 
     enum State : uint8_t { DISCONNECTED = 0, CONNECTING = 1, CONNECTED = 2, RECONNECTING = 3 };
 
+    using UdpCommandHandler = void (*)(const uint8_t*, size_t);
+
+    void setUdpCommandHandler(UdpCommandHandler handler) { commandHandler = handler; }
+
     bool begin() {
         prefs.begin("rgb-net", false);
         ssid = prefs.getString("ssid", "");
         password = prefs.getString("pass", "");
+        udpToken = prefs.getString("udpkey", "");
+        if (udpToken.length() != 32) {
+            static const char HEX[] = "0123456789ABCDEF";
+            uint8_t randomBytes[16];
+            esp_fill_random(randomBytes, sizeof(randomBytes));
+            udpToken = "";
+            udpToken.reserve(32);
+            for (size_t i = 0; i < sizeof(randomBytes); ++i) {
+                udpToken += HEX[randomBytes[i] >> 4];
+                udpToken += HEX[randomBytes[i] & 0x0F];
+            }
+            prefs.putString("udpkey", udpToken);
+        }
         WiFi.mode(WIFI_STA);
         WiFi.persistent(false);
         WiFi.setAutoReconnect(false);
@@ -122,11 +141,21 @@ public:
                 lastBeaconAt = now;
                 sendDiscoveryBeacon();
             }
-            // Consume but intentionally ignore inbound UDP by default.
-            // Add authenticated command handling here before enabling UDP control.
+            // Local UDP control uses a per-device 128-bit token prepended as 32 hex bytes.
             int packetSize = udp.parsePacket();
             if (packetSize > 0) {
-                while (udp.available()) udp.read();
+                uint8_t packet[546];
+                if (packetSize <= int(sizeof(packet))) {
+                    const int received = udp.read(packet, sizeof(packet));
+                    if (received >= 38 && udpToken.length() == 32 &&
+                        memcmp(packet, udpToken.c_str(), 32) == 0 &&
+                        packet[32] == 0xEC && packet[33] == 0x53 && packet[34] == 2 &&
+                        packet[35] != WIFI_CONFIG && packet[35] != WIFI_CLEAR && commandHandler) {
+                        commandHandler(packet + 32, size_t(received - 32));
+                    }
+                } else {
+                    while (udp.available()) udp.read();
+                }
             }
             return;
         }
@@ -156,6 +185,7 @@ public:
     String getSsid() const { return ssid; }
     String getIp() const { return connected() ? WiFi.localIP().toString() : String(""); }
     String getDeviceId() const { return WiFi.macAddress(); }
+    String getUdpToken() const { return udpToken; }
 
     // Output payload for BLE WIFI_STATUS (not a full EC 53 frame).
     // [state:u8][ssidLen:u8][ssid][ipLen:u8][ip]
@@ -165,7 +195,8 @@ public:
         const String ip = getIp();
         const size_t sLen = shownSsid.length() < 32 ? shownSsid.length() : 32;
         const size_t ipLen = ip.length() < 15 ? ip.length() : 15;
-        const size_t needed = 3 + sLen + ipLen;
+        const size_t tLen = udpToken.length() < 32 ? udpToken.length() : 32;
+        const size_t needed = 4 + sLen + ipLen + tLen;
         if (capacity < needed) return 0;
         size_t i = 0;
         out[i++] = uint8_t(state);
@@ -173,6 +204,8 @@ public:
         for (size_t n = 0; n < sLen; ++n) out[i++] = uint8_t(shownSsid[n]);
         out[i++] = uint8_t(ipLen);
         for (size_t n = 0; n < ipLen; ++n) out[i++] = uint8_t(ip[n]);
+        out[i++] = uint8_t(tLen);
+        for (size_t n = 0; n < tLen; ++n) out[i++] = uint8_t(udpToken[n]);
         return i;
     }
 
@@ -181,6 +214,8 @@ private:
     WiFiUDP udp;
     String ssid;
     String password;
+    String udpToken;
+    UdpCommandHandler commandHandler = nullptr;
     State state = DISCONNECTED;
     bool statusChanged = false;
     uint32_t retryAt = 0;
