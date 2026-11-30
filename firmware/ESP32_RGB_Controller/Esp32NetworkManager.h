@@ -151,6 +151,10 @@ public:
                         memcmp(packet, udpToken.c_str(), 32) == 0 &&
                         packet[32] == 0xEC && packet[33] == 0x53 && packet[34] == 2 &&
                         packet[35] != WIFI_CONFIG && packet[35] != WIFI_CLEAR && commandHandler) {
+                        lastUdpPeer = udp.remoteIP();
+                        lastUdpPeerPort = udp.remotePort();
+                        lastUdpPeerAt = now;
+                        hasUdpPeer = true;
                         commandHandler(packet + 32, size_t(received - 32));
                     }
                 } else {
@@ -187,6 +191,15 @@ public:
     String getDeviceId() const { return WiFi.macAddress(); }
     String getUdpToken() const { return udpToken; }
 
+    void sendUdpFrame(const uint8_t* frame, size_t length) {
+        if (!connected() || !hasUdpPeer || uint32_t(millis() - lastUdpPeerAt) > 60000 ||
+            !frame || length < 6 || length > 514 || udpToken.length() != 32) return;
+        if (!udp.beginPacket(lastUdpPeer, lastUdpPeerPort)) return;
+        udp.write(reinterpret_cast<const uint8_t*>(udpToken.c_str()), 32);
+        udp.write(frame, length);
+        udp.endPacket();
+    }
+
     // Output payload for BLE WIFI_STATUS (not a full EC 53 frame).
     // [state:u8][ssidLen:u8][ssid][ipLen:u8][ip]
     size_t statusPayload(uint8_t* out, size_t capacity) const {
@@ -216,6 +229,10 @@ private:
     String password;
     String udpToken;
     UdpCommandHandler commandHandler = nullptr;
+    IPAddress lastUdpPeer;
+    uint16_t lastUdpPeerPort = 0;
+    uint32_t lastUdpPeerAt = 0;
+    bool hasUdpPeer = false;
     State state = DISCONNECTED;
     bool statusChanged = false;
     uint32_t retryAt = 0;
