@@ -87,7 +87,8 @@ class MainActivity : ComponentActivity() {
                     val scannedDevices by bleManager.scannedDevices.collectAsState()
                     val isScanning by bleManager.isScanning.collectAsState()
                     val lastCommand by bleManager.lastCommand.collectAsState()
-                    val wifiStatus by bleManager.wifiStatus.collectAsState()
+                    val bleWifiStatus by bleManager.wifiStatus.collectAsState()
+                    val mqttWifiStatus by mqttRemoteManager.wifiStatus.collectAsState()
                     val udpDevices by udpDiscoveryManager.devices.collectAsState()
                     val localNetworkStatus = udpDevices.joinToString { it.ip + " (" + it.mac + ")" }
                     val mqttStatus by mqttRemoteManager.status.collectAsState()
@@ -98,6 +99,7 @@ class MainActivity : ComponentActivity() {
                     val bleActive = bleManager.connectionState.value != ConnectionState.DISCONNECTED
                     val candidates = if (bleActive) bleCandidates else mqttCandidates
                     val deviceStates = if (bleActive) bleStates else mqttStates
+                    val wifiStatus = if (bleActive) bleWifiStatus else mqttWifiStatus
 
                     MainAppLayout(
                         connectionState = connectionState,
