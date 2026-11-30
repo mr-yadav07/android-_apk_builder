@@ -325,8 +325,8 @@ class BleManager(private val context: Context) {
         return sendFrame(packet, command)
     }
 
-    fun selectRgbCandidate(id: Int): Boolean {
-        val valid = _candidates.value.any { it.kind == ProtocolV2.RGB_KIND && it.id == id }
+    fun selectRgbCandidate(id: Int, knownCandidates: List<ProtocolV2.Candidate> = _candidates.value): Boolean {
+        val valid = knownCandidates.any { it.kind == ProtocolV2.RGB_KIND && it.id == id }
         if (valid) activeRgbId = id
         return valid
     }
