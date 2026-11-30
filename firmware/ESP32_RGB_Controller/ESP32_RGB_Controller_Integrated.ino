@@ -85,7 +85,7 @@ static void sendFrame(uint8_t type, const std::vector<uint8_t>& payload) {
   frame.insert(frame.end(),payload.begin(),payload.end());
   eventChar->setValue(frame.data(),frame.size());
   eventChar->notify();
-  remoteRelay.publishFrame(type,p);
+  remoteRelay.publishFrame(type,payload);
 }
 static void queueState(uint8_t kind, uint8_t id, bool immediate=false) {
   int ix=indexOf(kind==EFFECT_KIND?RGB_KIND:kind,id);
