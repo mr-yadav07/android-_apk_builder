@@ -38,14 +38,15 @@ Wi-Fi credential handling is deferred from the NimBLE callback to the main loop.
 
 ## MQTT/TLS remote relay
 
-The integrated sketch includes `Esp32MqttRelay.h` and `MqttConfig.h`. Remote MQTT is deliberately disabled by default:
+The integrated sketch includes `Esp32MqttRelay.h` and `MqttConfig.h`. The Android app includes an MQTT/TLS client and a remote-control mode, so it can send Protocol v2 commands when BLE is disconnected. Remote MQTT on the ESP32 is deliberately disabled by default:
 
 1. Set `MQTT_ENABLE` to `1`.
 2. Set a private MQTT broker hostname and TLS port (normally 8883).
 3. Set broker username/password and paste the broker's CA certificate into `MQTT_ROOT_CA`.
-4. Configure broker ACLs so this device can publish `esp32/register`, publish `esp32/<MAC>/status`, and subscribe only to `esp32/<MAC>/command`.
+4. Configure broker ACLs so this device can publish `esp32/register`, publish `esp32/<MAC>/status` and `esp32/<MAC>/availability`, and subscribe only to `esp32/<MAC>/command`.
+5. Enter the same broker hostname, TLS port, username/password, and device MAC in the Android app's **Configure remote MQTT** dialog.
 
-No `setInsecure()` TLS bypass is used. Commands are binary Protocol v2 frames, so BLE and MQTT use the same command parser. Status/feedback frames are published to the device's status topic. Do not deploy on a public anonymous broker for production devices.
+No `setInsecure()` TLS bypass is used. The Android client validates the broker certificate using the Android system trust store; the ESP32 validates it using the CA certificate in `MqttConfig.h`. Commands are binary Protocol v2 frames, so BLE and MQTT use the same command parser. Status/feedback frames and retained online/offline presence are published to the device's status and availability topics. Do not deploy on a public anonymous broker for production devices.
 
 ## Build
 
@@ -62,4 +63,4 @@ arduino-cli lib install PubSubClient
 arduino-cli compile --fqbn esp32:esp32:esp32 firmware/ESP32_RGB_Controller
 ``
 
-The source is not yet verified on a physical ESP32/relay/LED strip. The GitHub CI compile result is the next software validation gate.
+NVS does not encrypt stored Wi-Fi credentials by default. Enable ESP32 flash encryption and secure boot for production manufacturing. The source is not yet verified on a physical ESP32/relay/LED strip. The GitHub CI compile result is the next software validation gate.
