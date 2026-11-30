@@ -4,7 +4,7 @@
 
 The branch now contains a complete integrated sketch:
 
-`ESP32_RGB_Controller/ESP32_RGB_Controller_Integrated.ino`
+`ESP32_RGB_Controller/ESP32_RGB_Controller.ino`
 
 It targets the classic ESP32 Dev Module and uses:
 - NimBLE-Arduino 2.x
