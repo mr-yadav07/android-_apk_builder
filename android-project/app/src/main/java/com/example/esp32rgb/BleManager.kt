@@ -79,6 +79,8 @@ class BleManager(private val context: Context) {
     val wifiStatus: StateFlow<String> = _wifiStatus
     private val _udpToken = MutableStateFlow("")
     val udpToken: StateFlow<String> = _udpToken
+    private val _wifiDeviceMac = MutableStateFlow("")
+    val wifiDeviceMac: StateFlow<String> = _wifiDeviceMac
 
     private val scanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
@@ -270,6 +272,7 @@ class BleManager(private val context: Context) {
                 val p = parsed.second
                 if (p.isNotEmpty()) {
                     _udpToken.value = ""
+                    _wifiDeviceMac.value = ""
                     val state = p[0].toInt() and 0xFF
                     val label = when (state) { 0 -> "Disconnected"; 1 -> "Connecting"; 2 -> "Connected"; 3 -> "Saved, reconnecting"; else -> "Unknown" }
                     _wifiStatus.value = if (p.size >= 2) {
@@ -286,6 +289,14 @@ class BleManager(private val context: Context) {
                                 if (tokenLen == 32 && tokenEnd <= p.size) {
                                     val token = p.copyOfRange(ipEnd + 1, tokenEnd).toString(Charsets.UTF_8)
                                     if (token.matches(Regex("[0-9A-Fa-f]{32}"))) _udpToken.value = token
+                                    if (tokenEnd < p.size) {
+                                        val macLen = p[tokenEnd].toInt() and 0xFF
+                                        val macEnd = tokenEnd + 1 + macLen
+                                        if (macLen in 12..17 && macEnd <= p.size) {
+                                            val mac = p.copyOfRange(tokenEnd + 1, macEnd).toString(Charsets.UTF_8)
+                                            if (mac.matches(Regex("(?i)^([0-9A-F]{2}:){5}[0-9A-F]{2}$"))) _wifiDeviceMac.value = mac.uppercase()
+                                        }
+                                    }
                                 }
                             }
                             listOf(label, ssid, ip).filter { it.isNotBlank() }.joinToString(" • ")
