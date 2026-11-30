@@ -206,10 +206,12 @@ public:
         if (!out || capacity < 3) return 0;
         const String shownSsid = connected() ? WiFi.SSID() : ssid;
         const String ip = getIp();
+        const String mac = WiFi.macAddress();
         const size_t sLen = shownSsid.length() < 32 ? shownSsid.length() : 32;
         const size_t ipLen = ip.length() < 15 ? ip.length() : 15;
         const size_t tLen = udpToken.length() < 32 ? udpToken.length() : 32;
-        const size_t needed = 4 + sLen + ipLen + tLen;
+        const size_t macLen = mac.length() < 17 ? mac.length() : 17;
+        const size_t needed = 5 + sLen + ipLen + tLen + macLen;
         if (capacity < needed) return 0;
         size_t i = 0;
         out[i++] = uint8_t(state);
@@ -219,6 +221,8 @@ public:
         for (size_t n = 0; n < ipLen; ++n) out[i++] = uint8_t(ip[n]);
         out[i++] = uint8_t(tLen);
         for (size_t n = 0; n < tLen; ++n) out[i++] = uint8_t(udpToken[n]);
+        out[i++] = uint8_t(macLen);
+        for (size_t n = 0; n < macLen; ++n) out[i++] = uint8_t(mac[n]);
         return i;
     }
 
