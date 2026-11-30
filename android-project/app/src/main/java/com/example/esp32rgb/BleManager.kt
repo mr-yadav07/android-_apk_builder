@@ -249,8 +249,14 @@ class BleManager(private val context: Context) {
                 _deviceName.value = it.first
                 _candidates.value = it.second
             }
-            ProtocolV2.STATUS_MSG, ProtocolV2.UPDATE ->
+            ProtocolV2.STATUS_MSG ->
                 ProtocolV2.parseStatus(parsed.second)?.let { _deviceStates.value = it }
+            ProtocolV2.UPDATE ->
+                ProtocolV2.parseStatus(parsed.second)?.let { updates ->
+                    val merged = _deviceStates.value.associateBy { it.kind to it.id }.toMutableMap()
+                    updates.forEach { merged[it.kind to it.id] = it }
+                    _deviceStates.value = merged.values.toList()
+                }
             ProtocolV2.WIFI_STATUS -> {
                 // Firmware status extension: [state:u8][ssidLength:u8][ssid bytes][ipLength:u8][ip bytes]
                 val p = parsed.second
