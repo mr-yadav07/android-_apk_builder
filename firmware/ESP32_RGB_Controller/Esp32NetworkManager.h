@@ -4,6 +4,7 @@
 #include <WiFi.h>
 #include <WiFiUdp.h>
 #include <Preferences.h>
+#include <mutex>
 
 /**
  * Non-blocking Wi-Fi station manager for ESP32 RGB Controller.
@@ -41,7 +42,9 @@ public:
     bool handleBleExtension(uint8_t type, const uint8_t* payload, size_t length) {
         if (type == WIFI_CLEAR) {
             if (length != 0) return false;
-            clearCredentials();
+            std::lock_guard<std::mutex> lock(pendingMutex);
+            pendingClear = true;
+            pendingConfig = false;
             return true;
         }
         if (type != WIFI_CONFIG || payload == nullptr || length < 2) return false;
@@ -56,7 +59,14 @@ public:
         newPassword.reserve(passLen);
         for (size_t i = 0; i < ssidLen; ++i) newSsid += char(payload[2 + i]);
         for (size_t i = 0; i < passLen; ++i) newPassword += char(payload[2 + ssidLen + i]);
-        return configure(newSsid, newPassword);
+        {
+            std::lock_guard<std::mutex> lock(pendingMutex);
+            pendingSsid = newSsid;
+            pendingPassword = newPassword;
+            pendingConfig = true;
+            pendingClear = false;
+        }
+        return true;
     }
 
     bool configure(const String& newSsid, const String& newPassword) {
@@ -81,6 +91,24 @@ public:
     }
 
     void tick() {
+        bool doClear = false;
+        bool doConfig = false;
+        String nextSsid;
+        String nextPassword;
+        {
+            std::lock_guard<std::mutex> lock(pendingMutex);
+            doClear = pendingClear;
+            doConfig = pendingConfig;
+            if (doConfig) {
+                nextSsid = pendingSsid;
+                nextPassword = pendingPassword;
+            }
+            pendingClear = false;
+            pendingConfig = false;
+        }
+        if (doClear) clearCredentials();
+        if (doConfig) configure(nextSsid, nextPassword);
+
         const uint32_t now = millis();
         const bool connectedNow = WiFi.status() == WL_CONNECTED;
         if (connectedNow) {
@@ -157,6 +185,11 @@ private:
     uint32_t connectStartedAt = 0;
     uint32_t lastBeaconAt = 0;
     uint32_t retryDelayMs = 1500;
+    std::mutex pendingMutex;
+    String pendingSsid;
+    String pendingPassword;
+    bool pendingConfig = false;
+    bool pendingClear = false;
 
     void setState(State next) {
         if (state != next) {
