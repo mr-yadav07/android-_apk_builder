@@ -32,6 +32,7 @@ object ProtocolV2 {
     const val EFFECT_KIND = 3
 
     data class Candidate(val kind: Int, val id: Int, val ledCount: Int, val name: String)
+    data class WifiStatus(val state: Int, val ssid: String, val ip: String, val token: String, val mac: String)
     data class DeviceState(
         val kind: Int, val id: Int, val on: Boolean = false,
         val red: Int = 0, val green: Int = 0, val blue: Int = 0,
@@ -112,6 +113,35 @@ object ProtocolV2 {
                 candidates += Candidate(kind, id, leds, name)
             }
             return deviceName to candidates
+        } catch (_: IndexOutOfBoundsException) {
+            return null
+        }
+    }
+
+    fun parseWifiStatus(payload: ByteArray): WifiStatus? {
+        try {
+            var i = 0
+            val state = payload[i++].toInt() and 0xFF
+            val ssidLen = payload[i++].toInt() and 0xFF
+            if (i + ssidLen >= payload.size) return null
+            val ssid = payload.copyOfRange(i, i + ssidLen).toString(Charsets.UTF_8)
+            i += ssidLen
+            val ipLen = payload[i++].toInt() and 0xFF
+            if (i + ipLen >= payload.size) return null
+            val ip = payload.copyOfRange(i, i + ipLen).toString(Charsets.UTF_8)
+            i += ipLen
+            val tokenLen = payload[i++].toInt() and 0xFF
+            if (tokenLen != 0 && tokenLen != 32) return null
+            if (i + tokenLen >= payload.size) return null
+            val token = payload.copyOfRange(i, i + tokenLen).toString(Charsets.UTF_8)
+            i += tokenLen
+            val macLen = payload[i++].toInt() and 0xFF
+            if (macLen != 0 && macLen != 17) return null
+            if (i + macLen != payload.size) return null
+            val mac = payload.copyOfRange(i, i + macLen).toString(Charsets.UTF_8)
+            if (token.isNotEmpty() && !token.matches(Regex("[0-9A-Fa-f]{32}"))) return null
+            if (mac.isNotEmpty() && !mac.matches(Regex("(?i)^([0-9A-F]{2}:){5}[0-9A-F]{2}$"))) return null
+            return WifiStatus(state, ssid, ip, token, mac.uppercase())
         } catch (_: IndexOutOfBoundsException) {
             return null
         }
