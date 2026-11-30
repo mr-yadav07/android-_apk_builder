@@ -91,7 +91,9 @@ class MainActivity : ComponentActivity() {
                     val udpDevices by udpDiscoveryManager.devices.collectAsState()
                     val localNetworkStatus = udpDevices.joinToString { it.ip + " (" + it.mac + ")" }
                     val mqttStatus by mqttRemoteManager.status.collectAsState()
-                    val candidates by bleManager.candidates.collectAsState()
+                    val bleCandidates by bleManager.candidates.collectAsState()
+                    val mqttCandidates by mqttRemoteManager.candidates.collectAsState()
+                    val candidates = if (bleCandidates.isNotEmpty()) bleCandidates else mqttCandidates
 
                     MainAppLayout(
                         connectionState = connectionState,
@@ -134,7 +136,7 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onDisconnectMqtt = { mqttRemoteManager.disconnect() },
-                        onSelectRgb = { id -> bleManager.selectRgbCandidate(id) },
+                        onSelectRgb = { id -> bleManager.selectRgbCandidate(id, candidates) },
                         onOpenSettings = { openAppSettings() }
                     )
                 }
