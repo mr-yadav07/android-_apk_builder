@@ -192,27 +192,28 @@ class BleManager(private val context: Context) {
             pumpWrites()
         }
 
-        @Synchronized
         override fun onCharacteristicWrite(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
-            val completed = inFlightBytes
-            writeInFlight = false
-            inFlightBytes = null
-            if (status == BluetoothGatt.GATT_SUCCESS) {
+            synchronized(this@BleManager) {
+                val completed = inFlightBytes
+                writeInFlight = false
+                inFlightBytes = null
+                if (status == BluetoothGatt.GATT_SUCCESS) {
+                    authRetryCount = 0
+                    pumpWrites()
+                    return
+                }
+                Log.w(TAG, "BLE write failed: $status")
+                // Encrypted characteristics may first return ATT authentication/encryption errors
+                // while Android starts the system bonding flow. Retry the same frame after pairing.
+                if ((status == 5 || status == 15) && completed != null && authRetryCount < 3) {
+                    authRetryCount++
+                    writeQueue.addFirst(completed)
+                    handler.postDelayed({ pumpWrites() }, 1500)
+                    return
+                }
                 authRetryCount = 0
                 pumpWrites()
-                return
             }
-            Log.w(TAG, "BLE write failed: $status")
-            // Encrypted characteristics may first return ATT authentication/encryption errors
-            // while Android starts the system bonding flow. Retry the same frame after pairing.
-            if ((status == 5 || status == 15) && completed != null && authRetryCount < 3) {
-                authRetryCount++
-                writeQueue.addFirst(completed)
-                handler.postDelayed({ pumpWrites() }, 1500)
-                return
-            }
-            authRetryCount = 0
-            pumpWrites()
         }
 
         @Deprecated("Deprecated by Android 13")
