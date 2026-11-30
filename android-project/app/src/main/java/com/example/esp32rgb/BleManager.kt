@@ -19,6 +19,7 @@ import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
+import java.util.ArrayDeque
 
 enum class ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, RECONNECTING }
 
@@ -47,6 +48,10 @@ class BleManager(private val context: Context) {
     private var rgbBlue = 255
     private var rgbBrightness = 200
     private var rgbPower = true
+    private val writeQueue = ArrayDeque<ByteArray>()
+    private var writeInFlight = false
+    private var servicesReady = false
+    private var notificationReady = false
 
     private val _connectionState = MutableStateFlow(ConnectionState.DISCONNECTED)
     val connectionState: StateFlow<ConnectionState> = _connectionState
@@ -126,6 +131,10 @@ class BleManager(private val context: Context) {
         gatt = null
         commandCharacteristic = null
         eventCharacteristic = null
+        writeQueue.clear()
+        writeInFlight = false
+        servicesReady = false
+        notificationReady = false
     }
 
     private val gattCallback = object : BluetoothGattCallback() {
@@ -133,8 +142,7 @@ class BleManager(private val context: Context) {
             if (status == BluetoothGatt.GATT_SUCCESS && newState == BluetoothProfile.STATE_CONNECTED) {
                 _connectionState.value = ConnectionState.CONNECTED
                 reconnectDelay = 1500L
-                g.requestMtu(517)
-                g.discoverServices()
+                if (!g.requestMtu(517)) g.discoverServices()
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 commandCharacteristic = null
                 eventCharacteristic = null
@@ -145,6 +153,7 @@ class BleManager(private val context: Context) {
 
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
             Log.d(TAG, "Negotiated MTU=$mtu status=$status")
+            g.discoverServices()
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
@@ -161,13 +170,25 @@ class BleManager(private val context: Context) {
                 disconnect()
                 return
             }
+            servicesReady = true
             enableEvents(g, eventCharacteristic!!)
-            sendFrame(ProtocolV2.emptyRequest(ProtocolV2.CAPS_REQUEST))
-            sendFrame(ProtocolV2.emptyRequest(ProtocolV2.STATUS_REQUEST))
         }
 
         override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
-            if (status != BluetoothGatt.GATT_SUCCESS) Log.w(TAG, "Notification subscription failed: $status")
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                Log.w(TAG, "Notification subscription failed: $status")
+                return
+            }
+            notificationReady = true
+            sendFrame(ProtocolV2.emptyRequest(ProtocolV2.CAPS_REQUEST))
+            sendFrame(ProtocolV2.emptyRequest(ProtocolV2.STATUS_REQUEST))
+            pumpWrites()
+        }
+
+        override fun onCharacteristicWrite(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
+            if (status != BluetoothGatt.GATT_SUCCESS) Log.w(TAG, "BLE write failed: $status")
+            writeInFlight = false
+            pumpWrites()
         }
 
         @Deprecated("Deprecated by Android 13")
@@ -184,9 +205,12 @@ class BleManager(private val context: Context) {
 
     private fun enableEvents(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
         g.setCharacteristicNotification(characteristic, true)
-        val descriptor = characteristic.getDescriptor(CCCD_UUID) ?: return
+        val descriptor = characteristic.getDescriptor(CCCD_UUID) ?: run {
+            Log.e(TAG, "Events characteristic has no CCCD descriptor")
+            return
+        }
         descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-        g.writeDescriptor(descriptor)
+        if (!g.writeDescriptor(descriptor)) Log.e(TAG, "Could not queue notification subscription")
     }
 
     private fun handleNotification(bytes: ByteArray) {
@@ -271,20 +295,29 @@ class BleManager(private val context: Context) {
         ProtocolV2.frame(ProtocolV2.WIFI_CLEAR), "Clear saved Wi-Fi"
     )
 
+    @Synchronized
     private fun sendFrame(bytes: ByteArray, label: String = "Protocol v2 frame"): Boolean {
-        val g = gatt ?: return false
-        val characteristic = commandCharacteristic ?: return false
-        return try {
-            characteristic.writeType = if ((characteristic.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0)
-                BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-            else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-            characteristic.value = bytes
-            val ok = g.writeCharacteristic(characteristic)
-            if (ok) _lastCommand.value = label
-            ok
-        } catch (e: Exception) {
-            Log.e(TAG, "BLE write failed", e)
-            false
+        if (gatt == null || commandCharacteristic == null || !servicesReady) return false
+        if (bytes.size > 514) return false
+        writeQueue.addLast(bytes.copyOf())
+        _lastCommand.value = label
+        pumpWrites()
+        return true
+    }
+
+    @Synchronized
+    private fun pumpWrites() {
+        val g = gatt ?: return
+        val characteristic = commandCharacteristic ?: return
+        if (!servicesReady || !notificationReady || writeInFlight || writeQueue.isEmpty()) return
+        val next = writeQueue.removeFirst()
+        characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        characteristic.value = next
+        writeInFlight = true
+        if (!g.writeCharacteristic(characteristic)) {
+            writeInFlight = false
+            writeQueue.addFirst(next)
+            Log.w(TAG, "GATT write queue rejected; waiting for next callback")
         }
     }
 }
