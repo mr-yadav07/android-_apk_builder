@@ -318,10 +318,14 @@ void setup() {
   }
   char advName[18];
   snprintf(advName,sizeof(advName),"ESPC-%012llX",(unsigned long long)(ESP.getEfuseMac()&0xFFFFFFFFFFFFULL));
-  NimBLEDevice::init(std::string(advName)); NimBLEDevice::setMTU(517);
+  NimBLEDevice::init(std::string(advName));
+  NimBLEDevice::setMTU(517);
+  // Bond + LE Secure Connections; encrypted GATT writes protect hotspot credentials.
+  NimBLEDevice::setSecurityAuth(true,false,true);
+  NimBLEDevice::setSecurityIOCap(BLE_HS_IO_NO_INPUT_OUTPUT);
   NimBLEServer* server=NimBLEDevice::createServer();
   NimBLEService* service=server->createService(SERVICE_UUID);
-  auto* command=service->createCharacteristic(COMMAND_UUID,NIMBLE_PROPERTY::WRITE|NIMBLE_PROPERTY::WRITE_NR);
+  auto* command=service->createCharacteristic(COMMAND_UUID,NIMBLE_PROPERTY::WRITE|NIMBLE_PROPERTY::WRITE_NR|NIMBLE_PROPERTY::WRITE_ENC);
   eventChar=service->createCharacteristic(EVENTS_UUID,NIMBLE_PROPERTY::NOTIFY);
   command->setCallbacks(new Callbacks()); service->start();
   auto* advertising=NimBLEDevice::getAdvertising(); advertising->addServiceUUID(SERVICE_UUID); advertising->start();
