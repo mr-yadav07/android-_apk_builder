@@ -9,7 +9,9 @@ import java.net.InetAddress
 import java.net.DatagramSocket
 import java.net.InetSocketAddress
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
 data class DiscoveredEsp32(
@@ -45,6 +47,8 @@ class UdpDiscoveryManager(private val context: Context) {
     private val _wifiDeviceMac = MutableStateFlow("")
     val wifiDeviceMac: StateFlow<String> = _wifiDeviceMac
     @Volatile private var activeToken = ""
+    private val sequenceCounters = ConcurrentHashMap<String, AtomicLong>()
+    private val sequencePersistedAt = ConcurrentHashMap<String, Long>()
 
     @Synchronized
     fun start() {
@@ -100,10 +104,17 @@ class UdpDiscoveryManager(private val context: Context) {
             activeToken = token.uppercase()
             val sequencePrefs = context.getSharedPreferences("esp32_udp_sequences", Context.MODE_PRIVATE)
             val sequenceKey = "seq_" + mac.replace(":", "")
-            val previousSequence = sequencePrefs.getLong(sequenceKey, 0L)
-            val wallSequence = System.currentTimeMillis() * 1000L
-            val sequence = maxOf(wallSequence, previousSequence + 1L)
-            sequencePrefs.edit().putLong(sequenceKey, sequence).apply()
+            val counter = sequenceCounters.getOrPut(sequenceKey) {
+                AtomicLong(sequencePrefs.getLong(sequenceKey, 0L))
+            }
+            val nowMs = System.currentTimeMillis()
+            val wallSequence = nowMs * 1000L
+            val sequence = counter.updateAndGet { current -> maxOf(wallSequence, current + 1L) }
+            val lastPersisted = sequencePersistedAt[sequenceKey] ?: 0L
+            if (nowMs - lastPersisted >= 1000L) {
+                sequencePrefs.edit().putLong(sequenceKey, sequence).apply()
+                sequencePersistedAt[sequenceKey] = nowMs
+            }
             val datagram = ProtocolV2.udpEnvelope(activeToken, sequence, protocolFrame)
             val target = InetAddress.getByName(device.ip)
             udp.send(DatagramPacket(datagram, datagram.size, target, device.udpPort))
@@ -116,6 +127,8 @@ class UdpDiscoveryManager(private val context: Context) {
 
     @Synchronized
     fun stop() {
+        val sequencePrefs = context.getSharedPreferences("esp32_udp_sequences", Context.MODE_PRIVATE)
+        sequenceCounters.forEach { (key, counter) -> sequencePrefs.edit().putLong(key, counter.get()).apply() }
         running.set(false)
         socket?.close()
         socket = null
