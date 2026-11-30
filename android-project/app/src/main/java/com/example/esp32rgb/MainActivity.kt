@@ -91,6 +91,7 @@ class MainActivity : ComponentActivity() {
                     val udpDevices by udpDiscoveryManager.devices.collectAsState()
                     val localNetworkStatus = udpDevices.joinToString { it.ip + " (" + it.mac + ")" }
                     val mqttStatus by mqttRemoteManager.status.collectAsState()
+                    val candidates by bleManager.candidates.collectAsState()
 
                     MainAppLayout(
                         connectionState = connectionState,
@@ -100,6 +101,7 @@ class MainActivity : ComponentActivity() {
                         wifiStatus = wifiStatus,
                         localNetworkStatus = localNetworkStatus,
                         mqttStatus = mqttStatus,
+                        candidates = candidates,
                         permissionsGranted = permissionsGranted,
                         bluetoothEnabled = isBluetoothEnabled(),
                         onRequestPermissions = { requestPermissions() },
@@ -132,6 +134,7 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onDisconnectMqtt = { mqttRemoteManager.disconnect() },
+                        onSelectRgb = { id -> bleManager.selectRgbCandidate(id) },
                         onOpenSettings = { openAppSettings() }
                     )
                 }
