@@ -189,7 +189,7 @@ static void onCommand(const uint8_t* d, size_t n) {
   if (type==CAPS_REQUEST && len==0) { wantCaps=true; return; }
   if (type==STATUS_REQUEST && len==0) { wantStatus=true; return; }
   if (type==WIFI_CONFIG || type==WIFI_CLEAR) {
-    if (network.handleBleExtension(type,p,len)) wantWifiStatus=true;
+    network.handleBleExtension(type,p,len);
     return;
   }
   if (!validate(type,p,len)) return;
