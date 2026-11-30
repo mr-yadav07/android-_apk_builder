@@ -46,7 +46,8 @@ class MqttRemoteManager {
     ): Boolean {
         val cleanHost = host.trim()
         val cleanMac = deviceMac.trim().uppercase()
-        if (cleanHost.isBlank() || port !in 1..65535 || cleanMac.isBlank()) return false
+        if (cleanHost.isBlank() || port !in 1..65535 ||
+            !cleanMac.matches(Regex("(?i)^([0-9A-F]{2}:){5}[0-9A-F]{2}$"))) return false
         disconnect()
 
         commandTopic = "esp32/$cleanMac/command"
