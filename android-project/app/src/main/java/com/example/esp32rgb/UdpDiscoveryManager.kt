@@ -58,7 +58,7 @@ class UdpDiscoveryManager {
             socket = udp
             running.set(true)
             worker = thread(name = "esp32-udp-discovery", isDaemon = true) {
-                val buffer = ByteArray(256)
+                val buffer = ByteArray(600)
                 while (running.get()) {
                     try {
                         val packet = DatagramPacket(buffer, buffer.size)
