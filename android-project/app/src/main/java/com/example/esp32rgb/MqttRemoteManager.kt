@@ -63,6 +63,8 @@ class MqttRemoteManager {
                     try {
                         mqtt.subscribe(statusTopic, 1)
                         mqtt.subscribe(availabilityTopic, 1)
+                        mqtt.publish(commandTopic, MqttMessage(ProtocolV2.emptyRequest(ProtocolV2.CAPS_REQUEST)))
+                        mqtt.publish(commandTopic, MqttMessage(ProtocolV2.emptyRequest(ProtocolV2.STATUS_REQUEST)))
                     } catch (e: Exception) { Log.e(TAG, "MQTT subscription failed", e) }
                 }
 
