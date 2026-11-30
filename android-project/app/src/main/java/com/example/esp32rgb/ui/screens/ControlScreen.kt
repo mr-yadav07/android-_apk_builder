@@ -51,6 +51,7 @@ fun MainAppLayout(
     isScanning: Boolean,
     lastCommand: String,
     wifiStatus: String,
+    localNetworkStatus: String,
     permissionsGranted: Boolean,
     bluetoothEnabled: Boolean,
     onRequestPermissions: () -> Unit,
@@ -87,6 +88,7 @@ fun MainAppLayout(
                     connectionState = connectionState,
                     lastCommand = lastCommand,
                     wifiStatus = wifiStatus,
+                    localNetworkStatus = localNetworkStatus,
                     onDisconnect = onDisconnect,
                     onWriteCommand = onWriteCommand,
                     onConfigureWifi = onConfigureWifi,
@@ -350,6 +352,7 @@ fun ActiveControlScreen(
     connectionState: ConnectionState,
     lastCommand: String,
     wifiStatus: String,
+    localNetworkStatus: String,
     onDisconnect: () -> Unit,
     onWriteCommand: (String) -> Unit,
     onConfigureWifi: (String, String) -> Unit,
@@ -443,6 +446,11 @@ fun ActiveControlScreen(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text("Wi-Fi: " + wifiStatus, color = Color(0xFF9AA4B2), fontSize = 11.sp)
+                Text(
+                    text = if (localNetworkStatus.isBlank()) "UDP discovery: waiting" else "Local ESP32: " + localNetworkStatus,
+                    color = Color(0xFF6C6C80),
+                    fontSize = 10.sp
+                )
                 TextButton(onClick = { showWifiDialog = true }) { Text("Configure phone hotspot") }
             }
             Column(horizontalAlignment = Alignment.End) {
