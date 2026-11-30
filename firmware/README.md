@@ -27,9 +27,9 @@ GPIO2 and GPIO5 are ESP32 strapping pins. The firmware keeps them to preserve th
 - Reconnection is non-blocking and uses bounded backoff.
 - ESP32 broadcasts `ESP32RGB/2|MAC|IP|4210` to UDP port 4210 every two seconds.
 - Android listens on UDP port 4210 and displays discovered ESP32 IP/MAC alongside BLE Wi-Fi status.
-- Local UDP control uses the same Protocol v2 frames, prefixed by a per-device 128-bit random token (32 uppercase hex bytes). The token is stored in NVS and delivered only in WIFI_STATUS over the encrypted BLE connection or MQTT/TLS; it is never placed in discovery beacons.
+- Local UDP control uses the same Protocol v2 frames, prefixed by a per-boot 128-bit random token (32 uppercase hex bytes) and a 64-bit little-endian sequence number. The ESP32 rejects non-increasing sequence numbers. The token is delivered only in WIFI_STATUS over the encrypted BLE connection or MQTT/TLS; it is never placed in discovery beacons and rotates after reboot.
 - The app routes commands over BLE first, then authenticated local UDP when the ESP32 is discovered on the same hotspot, then MQTT/TLS for remote control.
-- UDP payloads are not encrypted and there is no anti-replay counter; the token authenticates commands but can be exposed or replayed on an untrusted LAN. Use UDP only on a trusted WPA2 hotspot. Use MQTT/TLS or BLE on untrusted networks.
+- UDP payloads are not encrypted. The sequence number blocks captured-packet replay, but a LAN attacker who captures the token can forge new commands until the ESP32 reboots and rotates it. Use UDP only on a trusted WPA2 hotspot. Use MQTT/TLS or BLE on untrusted networks.
 
 BLE Wi-Fi extension:
 - `0x30 WIFI_CONFIG`: `ssidLen:u8, passwordLen:u8, SSID bytes, password bytes`
