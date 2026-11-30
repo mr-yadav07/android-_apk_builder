@@ -94,6 +94,9 @@ class MainActivity : ComponentActivity() {
                     val mqttUdpToken by mqttRemoteManager.udpToken.collectAsState()
                     val bleMac by bleManager.deviceMac.collectAsState()
                     val mqttMac by mqttRemoteManager.deviceMac.collectAsState()
+                    val bleWifiMac by bleManager.wifiDeviceMac.collectAsState()
+                    val mqttWifiMac by mqttRemoteManager.wifiDeviceMac.collectAsState()
+                    val udpWifiMac by udpDiscoveryManager.wifiDeviceMac.collectAsState()
                     val udpDevices by udpDiscoveryManager.devices.collectAsState()
                     val localNetworkStatus = udpDevices.joinToString { it.ip + " (" + it.mac + ")" }
                     val mqttStatus by mqttRemoteManager.status.collectAsState()
@@ -122,9 +125,9 @@ class MainActivity : ComponentActivity() {
                         else -> if (udpWifiStatus == "Unknown") bleWifiStatus else udpWifiStatus
                     }
                     val activeMac = when {
-                        bleActive -> bleMac
-                        mqttActive -> mqttMac
-                        else -> bleMac.ifBlank { udpDevices.singleOrNull()?.mac ?: "" }
+                        bleActive -> bleWifiMac.ifBlank { bleMac }
+                        mqttActive -> mqttWifiMac.ifBlank { mqttMac }
+                        else -> udpWifiMac.ifBlank { bleWifiMac.ifBlank { bleMac.ifBlank { udpDevices.singleOrNull()?.mac ?: "" } } }
                     }
                     val udpToken = when {
                         bleActive -> bleUdpToken
