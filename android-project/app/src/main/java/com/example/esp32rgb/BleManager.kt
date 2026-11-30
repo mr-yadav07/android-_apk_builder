@@ -53,6 +53,8 @@ class BleManager(private val context: Context) {
     private var servicesReady = false
     private var notificationReady = false
     private var negotiatedMtu = 23
+    private var inFlightBytes: ByteArray? = null
+    private var authRetryCount = 0
 
     private val _connectionState = MutableStateFlow(ConnectionState.DISCONNECTED)
     val connectionState: StateFlow<ConnectionState> = _connectionState
@@ -137,6 +139,8 @@ class BleManager(private val context: Context) {
         servicesReady = false
         notificationReady = false
         negotiatedMtu = 23
+        inFlightBytes = null
+        authRetryCount = 0
     }
 
     private val gattCallback = object : BluetoothGattCallback() {
@@ -189,8 +193,24 @@ class BleManager(private val context: Context) {
         }
 
         override fun onCharacteristicWrite(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
-            if (status != BluetoothGatt.GATT_SUCCESS) Log.w(TAG, "BLE write failed: $status")
+            val completed = inFlightBytes
             writeInFlight = false
+            inFlightBytes = null
+            if (status == BluetoothGatt.GATT_SUCCESS) {
+                authRetryCount = 0
+                pumpWrites()
+                return
+            }
+            Log.w(TAG, "BLE write failed: $status")
+            // Encrypted characteristics may first return ATT authentication/encryption errors
+            // while Android starts the system bonding flow. Retry the same frame after pairing.
+            if ((status == 5 || status == 15) && completed != null && authRetryCount < 3) {
+                authRetryCount++
+                writeQueue.addFirst(completed)
+                handler.postDelayed({ pumpWrites() }, 1500)
+                return
+            }
+            authRetryCount = 0
             pumpWrites()
         }
 
@@ -323,9 +343,11 @@ class BleManager(private val context: Context) {
         val next = writeQueue.removeFirst()
         characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
         characteristic.value = next
+        inFlightBytes = next
         writeInFlight = true
         if (!g.writeCharacteristic(characteristic)) {
             writeInFlight = false
+            inFlightBytes = null
             writeQueue.addFirst(next)
             Log.w(TAG, "GATT write queue rejected; retrying shortly")
             handler.postDelayed({ pumpWrites() }, 100)
