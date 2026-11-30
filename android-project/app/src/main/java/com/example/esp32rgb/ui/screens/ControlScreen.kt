@@ -50,6 +50,7 @@ fun MainAppLayout(
     scannedDevices: List<BluetoothDevice>,
     isScanning: Boolean,
     lastCommand: String,
+    wifiStatus: String,
     permissionsGranted: Boolean,
     bluetoothEnabled: Boolean,
     onRequestPermissions: () -> Unit,
@@ -59,6 +60,9 @@ fun MainAppLayout(
     onConnect: (BluetoothDevice) -> Unit,
     onDisconnect: () -> Unit,
     onWriteCommand: (String) -> Unit,
+    onConfigureWifi: (String, String) -> Unit,
+    onClearWifi: () -> Unit,
+    onSetRelay: (Boolean) -> Unit,
     onOpenSettings: () -> Unit
 ) {
     if (!permissionsGranted) {
@@ -82,8 +86,12 @@ fun MainAppLayout(
                 ActiveControlScreen(
                     connectionState = connectionState,
                     lastCommand = lastCommand,
+                    wifiStatus = wifiStatus,
                     onDisconnect = onDisconnect,
-                    onWriteCommand = onWriteCommand
+                    onWriteCommand = onWriteCommand,
+                    onConfigureWifi = onConfigureWifi,
+                    onClearWifi = onClearWifi,
+                    onSetRelay = onSetRelay
                 )
             }
         }
@@ -341,13 +349,21 @@ fun ScanDeviceItem(
 fun ActiveControlScreen(
     connectionState: ConnectionState,
     lastCommand: String,
+    wifiStatus: String,
     onDisconnect: () -> Unit,
-    onWriteCommand: (String) -> Unit
+    onWriteCommand: (String) -> Unit,
+    onConfigureWifi: (String, String) -> Unit,
+    onClearWifi: () -> Unit,
+    onSetRelay: (Boolean) -> Unit
 ) {
     var powerState by remember { mutableStateOf(true) }
     var rawColor by remember { mutableStateOf(Color.Magenta) }
     var brightness by remember { mutableStateOf(200f) }
     var selectedEffect by remember { mutableStateOf(1) } // 0=Off, 1=Solid, 2=Rainbow, 3=Breathe, 4=Chase
+    var relayOn by remember { mutableStateOf(false) }
+    var showWifiDialog by remember { mutableStateOf(false) }
+    var wifiSsid by remember { mutableStateOf("") }
+    var wifiPassword by remember { mutableStateOf("") }
 
     // Soft animated pulse for the glow visualizer
     val infiniteTransition = rememberInfiniteTransition()
@@ -407,7 +423,7 @@ fun ActiveControlScreen(
                     )
                 }
                 Text(
-                    text = "GATT Service (19b10000)",
+                    text = "GATT Service (Protocol v2)",
                     color = Color(0xFF6C6C80),
                     fontSize = 11.sp
                 )
@@ -418,6 +434,42 @@ fun ActiveControlScreen(
             ) {
                 Text("Disconnect", fontWeight = FontWeight.Bold)
             }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Wi-Fi: " + wifiStatus, color = Color(0xFF9AA4B2), fontSize = 11.sp)
+                TextButton(onClick = { showWifiDialog = true }) { Text("Configure phone hotspot") }
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("Relay output", color = Color.White, fontSize = 12.sp)
+                Switch(checked = relayOn, onCheckedChange = { relayOn = it; onSetRelay(it) })
+            }
+        }
+        if (showWifiDialog) {
+            AlertDialog(
+                onDismissRequest = { showWifiDialog = false },
+                title = { Text("Connect ESP32 to hotspot") },
+                text = {
+                    Column {
+                        OutlinedTextField(value = wifiSsid, onValueChange = { wifiSsid = it }, label = { Text("Hotspot SSID") }, singleLine = true)
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(value = wifiPassword, onValueChange = { wifiPassword = it }, label = { Text("Hotspot password") }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                        Spacer(Modifier.height(8.dp))
+                        Text("Sent to ESP32 over BLE. Password is not displayed in logs.", fontSize = 11.sp, color = Color.Gray)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { onConfigureWifi(wifiSsid, wifiPassword); wifiPassword = ""; showWifiDialog = false }, enabled = wifiSsid.isNotBlank()) { Text("Save & connect") }
+                },
+                dismissButton = {
+                    Row { TextButton(onClick = { onClearWifi(); showWifiDialog = false }) { Text("Forget Wi-Fi") }; TextButton(onClick = { showWifiDialog = false }) { Text("Cancel") } }
+                }
+            )
         }
 
         // Central Orb (Main Piece)
