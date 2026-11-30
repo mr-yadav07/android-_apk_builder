@@ -4,6 +4,7 @@ import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.net.DatagramPacket
+import java.net.InetAddress
 import java.net.DatagramSocket
 import java.net.InetSocketAddress
 import java.nio.charset.StandardCharsets
@@ -67,6 +68,25 @@ class UdpDiscoveryManager {
         } catch (e: Exception) {
             running.set(false)
             Log.e(TAG, "Unable to bind UDP discovery port $PORT", e)
+        }
+    }
+
+    fun sendCommand(mac: String, token: String, protocolFrame: ByteArray): Boolean {
+        if (!token.matches(Regex("[0-9A-Fa-f]{32}")) || protocolFrame.size !in 6..514) return false
+        val device = _devices.value.firstOrNull { it.mac.equals(mac, ignoreCase = true) } ?: return false
+        return try {
+            val prefix = token.uppercase().toByteArray(StandardCharsets.US_ASCII)
+            val datagram = ByteArray(prefix.size + protocolFrame.size)
+            prefix.copyInto(datagram, 0)
+            protocolFrame.copyInto(datagram, prefix.size)
+            DatagramSocket().use { udp ->
+                val target = InetAddress.getByName(device.ip)
+                udp.send(DatagramPacket(datagram, datagram.size, target, device.udpPort))
+            }
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Local UDP command send failed", e)
+            false
         }
     }
 
