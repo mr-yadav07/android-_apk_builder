@@ -58,6 +58,7 @@ fun MainAppLayout(
     localNetworkStatus: String,
     mqttStatus: String,
     candidates: List<ProtocolV2.Candidate>,
+    deviceStates: List<ProtocolV2.DeviceState>,
     permissionsGranted: Boolean,
     bluetoothEnabled: Boolean,
     onRequestPermissions: () -> Unit,
@@ -101,6 +102,7 @@ fun MainAppLayout(
             localNetworkStatus = localNetworkStatus,
             mqttStatus = mqttStatus,
             rgbCandidates = candidates.filter { it.kind == ProtocolV2.RGB_KIND },
+            deviceStates = deviceStates,
             onSelectRgb = onSelectRgb,
             onDisconnect = onDisconnect,
             onWriteCommand = onWriteCommand,
@@ -409,6 +411,7 @@ fun ActiveControlScreen(
     localNetworkStatus: String,
     mqttStatus: String,
     rgbCandidates: List<ProtocolV2.Candidate>,
+    deviceStates: List<ProtocolV2.DeviceState>,
     onSelectRgb: (Int) -> Unit,
     onDisconnect: () -> Unit,
     onWriteCommand: (String) -> Unit,
@@ -428,6 +431,17 @@ fun ActiveControlScreen(
         if (rgbCandidates.isNotEmpty() && rgbCandidates.none { it.id == selectedRgbId }) {
             selectedRgbId = rgbCandidates.first().id
             onSelectRgb(selectedRgbId)
+        }
+    }
+    LaunchedEffect(deviceStates, selectedRgbId) {
+        deviceStates.firstOrNull { it.kind == ProtocolV2.SWITCH_KIND }?.let { relayOn = it.on }
+        deviceStates.firstOrNull { it.kind == ProtocolV2.RGB_KIND && it.id == selectedRgbId }?.let {
+            rawColor = Color(it.red / 255f, it.green / 255f, it.blue / 255f)
+            brightness = it.brightness.toFloat()
+            powerState = it.on
+        }
+        deviceStates.firstOrNull { it.kind == ProtocolV2.EFFECT_KIND && it.id == selectedRgbId }?.let {
+            selectedEffect = when (it.effect) { 0 -> 1; 1 -> 2; 2 -> 3; 4 -> 4; else -> selectedEffect }
         }
     }
     var showWifiDialog by remember { mutableStateOf(false) }
