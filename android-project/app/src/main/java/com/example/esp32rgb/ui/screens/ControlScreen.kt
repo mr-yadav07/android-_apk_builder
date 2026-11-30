@@ -427,7 +427,7 @@ fun ActiveControlScreen(
     var selectedEffect by remember { mutableStateOf(1) } // 0=Off, 1=Solid, 2=Rainbow, 3=Breathe, 4=Chase
     var relayOn by remember { mutableStateOf(false) }
     var selectedRgbId by remember { mutableStateOf(1) }
-    LaunchedEffect(rgbCandidates) {
+    LaunchedEffect(rgbCandidates, connectionState, mqttStatus) {
         if (rgbCandidates.isNotEmpty()) {
             if (rgbCandidates.none { it.id == selectedRgbId }) selectedRgbId = rgbCandidates.first().id
             onSelectRgb(selectedRgbId)
