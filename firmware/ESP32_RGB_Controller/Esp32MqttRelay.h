@@ -65,7 +65,7 @@ public:
             mqtt.publish(availabilityTopic.c_str(), "online", true);
             justConnected = true;
             const String registration = String("ESP32RGB/2|") + deviceMac + "|" +
-                                        WiFi.localIP().toString() + "|4211";
+                                        WiFi.localIP().toString() + "|4210";
             mqtt.publish("esp32/register", registration.c_str(), false);
         } else {
             retryAt = now + retryDelayMs;
