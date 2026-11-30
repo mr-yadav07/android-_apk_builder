@@ -58,6 +58,25 @@ class ProtocolV2Test {
     }
 
     @Test
+    fun capabilitiesParserReadsVariableCandidateRecords() {
+        val payload = byteArrayOf(
+            5, 'E'.code.toByte(), 'S'.code.toByte(), 'P'.code.toByte(), '3'.code.toByte(), '2'.code.toByte(),
+            2,
+            1, 2, 5, 'R'.code.toByte(), 'e'.code.toByte(), 'l'.code.toByte(), 'a'.code.toByte(), 'y'.code.toByte(),
+            2, 1, 64, 0, 9, 'R'.code.toByte(), 'G'.code.toByte(), 'B'.code.toByte(), ' '.code.toByte(),
+            'S'.code.toByte(), 't'.code.toByte(), 'r'.code.toByte(), 'i'.code.toByte(), 'p'.code.toByte(),
+            0
+        )
+        val parsed = ProtocolV2.parseCaps(payload)
+        assertNotNull(parsed)
+        assertEquals("ESP32", parsed!!.first)
+        assertEquals(2, parsed.second.size)
+        assertEquals("Relay", parsed.second[0].name)
+        assertEquals(64, parsed.second[1].ledCount)
+        assertEquals("RGB Strip", parsed.second[1].name)
+    }
+
+    @Test
     fun malformedFramesAreRejected() {
         assertNull(ProtocolV2.parseFrame(byteArrayOf(0, 1, 2)))
         val valid = ProtocolV2.frame(ProtocolV2.STATUS_REQUEST)
