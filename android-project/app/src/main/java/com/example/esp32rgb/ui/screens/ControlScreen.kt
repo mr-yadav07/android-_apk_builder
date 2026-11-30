@@ -224,8 +224,8 @@ fun ScanScreen(
     onDisconnectMqtt: () -> Unit
 ) {
     // Start scan automatically on screen enter
-    LaunchedEffect(Unit) {
-        onStartScan()
+    LaunchedEffect(bluetoothEnabled) {
+        if (bluetoothEnabled) onStartScan() else onStopScan()
     }
     var showMqttDialog by remember { mutableStateOf(false) }
     var mqttHost by remember { mutableStateOf("") }
