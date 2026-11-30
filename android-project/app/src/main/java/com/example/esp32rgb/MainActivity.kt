@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         bleManager = BleManager(applicationContext)
-        udpDiscoveryManager = UdpDiscoveryManager()
+        udpDiscoveryManager = UdpDiscoveryManager(applicationContext)
         mqttRemoteManager = MqttRemoteManager()
         udpDiscoveryManager.start()
         checkPermissions()
