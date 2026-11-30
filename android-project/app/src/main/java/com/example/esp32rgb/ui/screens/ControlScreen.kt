@@ -82,7 +82,7 @@ fun MainAppLayout(
         ScanScreen(
                 scannedDevices = if (permissionsGranted) scannedDevices else emptyList(),
                 isScanning = isScanning,
-                onStartScan = onStartScan,
+                onStartScan = if (permissionsGranted) onStartScan else ({}),
                 onStopScan = onStopScan,
                 onConnect = onConnect,
                 bluetoothEnabled = bluetoothEnabled && permissionsGranted,
