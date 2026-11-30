@@ -267,42 +267,11 @@ class BleManager(private val context: Context) {
                     updates.forEach { merged[it.kind to it.id] = it }
                     _deviceStates.value = merged.values.toList()
                 }
-            ProtocolV2.WIFI_STATUS -> {
-                // Firmware status extension: [state:u8][ssidLength:u8][ssid bytes][ipLength:u8][ip bytes]
-                val p = parsed.second
-                if (p.isNotEmpty()) {
-                    _udpToken.value = ""
-                    _wifiDeviceMac.value = ""
-                    val state = p[0].toInt() and 0xFF
-                    val label = when (state) { 0 -> "Disconnected"; 1 -> "Connecting"; 2 -> "Connected"; 3 -> "Saved, reconnecting"; else -> "Unknown" }
-                    _wifiStatus.value = if (p.size >= 2) {
-                        val ssidLen = p[1].toInt() and 0xFF
-                        val ssidEnd = 2 + ssidLen
-                        if (ssidEnd < p.size) {
-                            val ssid = p.copyOfRange(2, ssidEnd).toString(Charsets.UTF_8)
-                            val ipLen = p[ssidEnd].toInt() and 0xFF
-                            val ipEnd = ssidEnd + 1 + ipLen
-                            val ip = if (ipEnd <= p.size) p.copyOfRange(ssidEnd + 1, ipEnd).toString(Charsets.UTF_8) else ""
-                            if (ipEnd < p.size) {
-                                val tokenLen = p[ipEnd].toInt() and 0xFF
-                                val tokenEnd = ipEnd + 1 + tokenLen
-                                if (tokenLen == 32 && tokenEnd <= p.size) {
-                                    val token = p.copyOfRange(ipEnd + 1, tokenEnd).toString(Charsets.UTF_8)
-                                    if (token.matches(Regex("[0-9A-Fa-f]{32}"))) _udpToken.value = token
-                                    if (tokenEnd < p.size) {
-                                        val macLen = p[tokenEnd].toInt() and 0xFF
-                                        val macEnd = tokenEnd + 1 + macLen
-                                        if (macLen in 12..17 && macEnd <= p.size) {
-                                            val mac = p.copyOfRange(tokenEnd + 1, macEnd).toString(Charsets.UTF_8)
-                                            if (mac.matches(Regex("(?i)^([0-9A-F]{2}:){5}[0-9A-F]{2}$"))) _wifiDeviceMac.value = mac.uppercase()
-                                        }
-                                    }
-                                }
-                            }
-                            listOf(label, ssid, ip, _wifiDeviceMac.value).filter { it.isNotBlank() }.joinToString(" • ")
-                        } else label
-                    } else label
-                }
+            ProtocolV2.WIFI_STATUS -> ProtocolV2.parseWifiStatus(parsed.second)?.let { wifi ->
+                _udpToken.value = wifi.token
+                _wifiDeviceMac.value = wifi.mac
+                val label = when (wifi.state) { 0 -> "Disconnected"; 1 -> "Connecting"; 2 -> "Connected"; 3 -> "Saved, reconnecting"; else -> "Unknown" }
+                _wifiStatus.value = listOf(label, wifi.ssid, wifi.ip, wifi.mac).filter { it.isNotBlank() }.joinToString(" • ")
             }
         }
     }
