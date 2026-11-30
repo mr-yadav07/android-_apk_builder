@@ -71,40 +71,36 @@ fun MainAppLayout(
     onDisconnectMqtt: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    if (!permissionsGranted) {
-        PermissionRequiredScreen(onRequestPermissions, onOpenSettings)
-    } else if (!bluetoothEnabled) {
-        BluetoothRequiredScreen(onEnableBluetooth)
-    } else {
-        when (connectionState) {
-            ConnectionState.DISCONNECTED -> {
-                ScanScreen(
-                    scannedDevices = scannedDevices,
-                    isScanning = isScanning,
-                    onStartScan = onStartScan,
-                    onStopScan = onStopScan,
-                    onConnect = onConnect
-                )
-            }
-            ConnectionState.CONNECTING,
-            ConnectionState.CONNECTED,
-            ConnectionState.RECONNECTING -> {
-                ActiveControlScreen(
-                    connectionState = connectionState,
-                    lastCommand = lastCommand,
-                    wifiStatus = wifiStatus,
-                    localNetworkStatus = localNetworkStatus,
-                    mqttStatus = mqttStatus,
-                    onDisconnect = onDisconnect,
-                    onWriteCommand = onWriteCommand,
-                    onConfigureWifi = onConfigureWifi,
-                    onClearWifi = onClearWifi,
-                    onSetRelay = onSetRelay,
-                    onConnectMqtt = onConnectMqtt,
-                    onDisconnectMqtt = onDisconnectMqtt
-                )
-            }
+    val remoteSession = mqttStatus.startsWith("Connected") || mqttStatus.startsWith("Connecting")
+    if (connectionState == ConnectionState.DISCONNECTED && !remoteSession) {
+        if (!permissionsGranted) {
+            PermissionRequiredScreen(onRequestPermissions, onOpenSettings)
+        } else if (!bluetoothEnabled) {
+            BluetoothRequiredScreen(onEnableBluetooth)
+        } else {
+            ScanScreen(
+                scannedDevices = scannedDevices,
+                isScanning = isScanning,
+                onStartScan = onStartScan,
+                onStopScan = onStopScan,
+                onConnect = onConnect
+            )
         }
+    } else {
+        ActiveControlScreen(
+            connectionState = connectionState,
+            lastCommand = lastCommand,
+            wifiStatus = wifiStatus,
+            localNetworkStatus = localNetworkStatus,
+            mqttStatus = mqttStatus,
+            onDisconnect = onDisconnect,
+            onWriteCommand = onWriteCommand,
+            onConfigureWifi = onConfigureWifi,
+            onClearWifi = onClearWifi,
+            onSetRelay = onSetRelay,
+            onConnectMqtt = onConnectMqtt,
+            onDisconnectMqtt = onDisconnectMqtt
+        )
     }
 }
 
@@ -425,16 +421,18 @@ fun ActiveControlScreen(
                                 color = when (connectionState) {
                                     ConnectionState.CONNECTED -> Color(0xFF4CDC75)
                                     ConnectionState.RECONNECTING -> Color(0xFFFFB800)
-                                    else -> Color.Red
+                                    else -> if (mqttStatus.startsWith("Connected")) Color(0xFF4CDC75) else Color(0xFFFFB800)
                                 },
                                 shape = CircleShape
                             )
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = when (connectionState) {
-                            ConnectionState.CONNECTED -> "ESP32-RGB-Light Connected"
-                            ConnectionState.RECONNECTING -> "Reconnecting..."
+                        text = when {
+                            connectionState == ConnectionState.CONNECTED -> "ESP32 BLE Connected"
+                            connectionState == ConnectionState.RECONNECTING -> "BLE Reconnecting..."
+                            mqttStatus.startsWith("Connected") -> "ESP32 Remote Connected"
+                            mqttStatus.startsWith("Connecting") -> "Connecting to ESP32..."
                             else -> "Connecting..."
                         },
                         color = Color.White,
