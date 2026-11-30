@@ -562,11 +562,13 @@ fun ActiveControlScreen(
                     fontSize = 11.sp
                 )
             }
-            TextButton(
-                onClick = onDisconnect,
-                colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFFF5252))
-            ) {
-                Text("Disconnect", fontWeight = FontWeight.Bold)
+            if (connectionState != ConnectionState.DISCONNECTED) {
+                TextButton(
+                    onClick = onDisconnect,
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFFF5252))
+                ) {
+                    Text("Disconnect", fontWeight = FontWeight.Bold)
+                }
             }
         }
 
