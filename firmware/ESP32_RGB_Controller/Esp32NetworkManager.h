@@ -212,7 +212,7 @@ private:
     void sendDiscoveryBeacon() {
         if (!connected()) return;
         const String packet = String("ESP32RGB/2|") + WiFi.macAddress() + "|" +
-                              WiFi.localIP().toString() + "|4211";
+                              WiFi.localIP().toString() + "|4210";
         udp.beginPacket(IPAddress(255, 255, 255, 255), DISCOVERY_PORT);
         udp.write(reinterpret_cast<const uint8_t*>(packet.c_str()), packet.length());
         udp.endPacket();
