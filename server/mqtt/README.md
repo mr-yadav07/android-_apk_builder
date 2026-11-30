@@ -10,7 +10,7 @@ Obtain a publicly trusted certificate for that hostname with Let's Encrypt (Cert
 - `certs/fullchain.pem`
 - `certs/privkey.pem`
 
-Ensure the Mosquitto container user (UID 1883 in the official image) can read both files; do not make the private key world-readable.
+Ensure the Mosquitto container user (UID 1883 in the official image) can read both files; for example, use owner 1883 and mode 640. Do not make the private key world-readable.
 
 The Android app uses Android's system CA store. The ESP32 must be configured with the issuing CA certificate in `firmware/ESP32_RGB_Controller/MqttConfig.h`.
 
@@ -22,11 +22,13 @@ Create the password file using the Mosquitto container:
 ```sh
 mkdir -p config certs data log
 cp config/acl.example config/acl
-docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD/config:/mosquitto/config" eclipse-mosquitto:2 \
+docker run --rm -it --user 0:0 -v "$PWD/config:/mosquitto/config" eclipse-mosquitto:2 \
   mosquitto_passwd -c /mosquitto/config/passwords ESP32_DEVICE_MAC
-docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD/config:/mosquitto/config" eclipse-mosquitto:2 \
+docker run --rm -it --user 0:0 -v "$PWD/config:/mosquitto/config" eclipse-mosquitto:2 \
   mosquitto_passwd /mosquitto/config/passwords ESP32_ANDROID_APP
-``
+sudo chown 1883:1883 config/passwords config/acl
+sudo chmod 640 config/passwords config/acl
+```
 
 Use strong, different passwords. Do not commit `config/passwords`, `config/acl`, private keys, or broker secrets.
 
