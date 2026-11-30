@@ -303,11 +303,12 @@ class BleManager(private val context: Context) {
                 rgbRed = c[0].coerceIn(0, 255)
                 rgbGreen = c[1].coerceIn(0, 255)
                 rgbBlue = c[2].coerceIn(0, 255)
+                rgbPower = true
                 ProtocolV2.rgbSet(1, rgbRed, rgbGreen, rgbBlue, rgbBrightness, true)
             }
             command.startsWith("EFFECT:") -> {
                 val uiEffect = command.substringAfter(':').toIntOrNull() ?: return null
-                val firmwareEffect = when (uiEffect) { 2 -> 1; 3 -> 2; 4 -> 4; else -> return null }
+                val firmwareEffect = when (uiEffect) { 1 -> 0; 2 -> 1; 3 -> 2; 4 -> 4; else -> return null }
                 ProtocolV2.effectSet(1, firmwareEffect, 128)
             }
             command.startsWith("RELAY:") ->
