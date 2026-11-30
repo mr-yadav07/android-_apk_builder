@@ -16,14 +16,14 @@ The Android app uses Android's system CA store. The ESP32 must be configured wit
 
 ## 2. Create MQTT users
 
-Copy `config/acl.example` to `config/acl`, then replace the placeholders with the real ESP32 MAC and two distinct usernames.
+Copy `config/acl.example` to `config/acl`, then replace the MAC in topic paths with the real ESP32 MAC and set two distinct usernames. Use a colon-free device username such as `esp32_AABBCCDDEEFF`; the MAC in MQTT topics remains colon-separated.
 
 Create the password file using the Mosquitto container:
 ```sh
 mkdir -p config certs data log
 cp config/acl.example config/acl
 docker run --rm -it --user 0:0 -v "$PWD/config:/mosquitto/config" eclipse-mosquitto:2 \
-  mosquitto_passwd -c /mosquitto/config/passwords ESP32_DEVICE_MAC
+  mosquitto_passwd -c /mosquitto/config/passwords ESP32_DEVICE_USERNAME
 docker run --rm -it --user 0:0 -v "$PWD/config:/mosquitto/config" eclipse-mosquitto:2 \
   mosquitto_passwd /mosquitto/config/passwords ESP32_ANDROID_APP
 sudo chown 1883:1883 config/passwords config/acl
