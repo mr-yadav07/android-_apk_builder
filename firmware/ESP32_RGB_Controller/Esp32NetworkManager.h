@@ -112,7 +112,7 @@ public:
             WiFi.disconnect(false, false);
             setState(RECONNECTING);
             retryAt = now + retryDelayMs;
-            retryDelayMs = min<uint32_t>(retryDelayMs * 2, 30000);
+            retryDelayMs = (retryDelayMs < 15000) ? retryDelayMs * 2 : 30000;
         }
     }
 
@@ -171,7 +171,7 @@ private:
         WiFi.begin(ssid.c_str(), password.c_str());
         connectStartedAt = millis();
         retryAt = connectStartedAt + 15000;
-        setState(retry ? RECONNECTING : CONNECTING);
+        setState(CONNECTING);
     }
 
     void sendDiscoveryBeacon() {
