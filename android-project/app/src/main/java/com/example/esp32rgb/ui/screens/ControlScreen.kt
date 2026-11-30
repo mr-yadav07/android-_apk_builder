@@ -56,6 +56,7 @@ fun MainAppLayout(
     lastCommand: String,
     wifiStatus: String,
     localNetworkStatus: String,
+    localUdpReady: Boolean,
     mqttStatus: String,
     candidates: List<ProtocolV2.Candidate>,
     deviceStates: List<ProtocolV2.DeviceState>,
@@ -76,7 +77,7 @@ fun MainAppLayout(
     onSelectRgb: (Int) -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    val remoteSession = mqttStatus.startsWith("Connected") || mqttStatus.startsWith("Broker connected") || mqttStatus.startsWith("Connecting")
+    val remoteSession = localUdpReady || mqttStatus.startsWith("Connected") || mqttStatus.startsWith("Broker connected") || mqttStatus.startsWith("Connecting")
     if (connectionState == ConnectionState.DISCONNECTED && !remoteSession) {
         if (!permissionsGranted) {
             PermissionRequiredScreen(onRequestPermissions, onOpenSettings)
@@ -500,6 +501,7 @@ fun ActiveControlScreen(
                                     ConnectionState.CONNECTED -> Color(0xFF4CDC75)
                                     ConnectionState.RECONNECTING -> Color(0xFFFFB800)
                                     else -> when {
+                                        localUdpReady -> Color(0xFF4CDC75)
                                         mqttStatus.contains("ESP32 offline") || mqttStatus.contains("status unknown") -> Color(0xFFFFB800)
                                         mqttStatus.startsWith("Connected") || mqttStatus.startsWith("Broker connected") -> Color(0xFF4CDC75)
                                         else -> Color(0xFFFFB800)
@@ -513,6 +515,7 @@ fun ActiveControlScreen(
                         text = when {
                             connectionState == ConnectionState.CONNECTED -> "ESP32 BLE Connected"
                             connectionState == ConnectionState.RECONNECTING -> "BLE Reconnecting..."
+                            localUdpReady -> "ESP32 Local Wi-Fi Connected"
                             mqttStatus.startsWith("Broker connected") && mqttStatus.contains("ESP32 offline") -> "ESP32 Offline"
                             mqttStatus.startsWith("Broker connected") && mqttStatus.contains("status unknown") -> "Waiting for ESP32"
                             (mqttStatus.startsWith("Connected") || mqttStatus.startsWith("Broker connected")) -> "ESP32 Remote Connected"
