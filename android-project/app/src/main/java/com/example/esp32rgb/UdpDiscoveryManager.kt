@@ -22,7 +22,8 @@ data class DiscoveredEsp32(
 )
 
 /**
- * Receives ESP32RGB/2 UDP beacons on port 4210.
+ * Receives ESP32RGB/2 beacons and authenticated Protocol v2 feedback on UDP port 4210.
+ * Sends token + monotonic-sequence command envelopes from the same socket.
  * Runs on a dedicated thread; socket close unblocks receive() during stop().
  */
 class UdpDiscoveryManager(private val context: Context) {
