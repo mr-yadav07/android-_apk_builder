@@ -90,6 +90,7 @@ fun MainAppLayout(
                 onStartScan = onStartScan,
                 onStopScan = onStopScan,
                 onConnect = onConnect,
+                localNetworkStatus = localNetworkStatus,
                 mqttStatus = mqttStatus,
                 onConnectMqtt = onConnectMqtt,
                 onDisconnectMqtt = onDisconnectMqtt
@@ -215,6 +216,7 @@ fun ScanScreen(
     onStartScan: () -> Unit,
     onStopScan: () -> Unit,
     onConnect: (BluetoothDevice) -> Unit,
+    localNetworkStatus: String,
     mqttStatus: String,
     onConnectMqtt: (String, Int, String, String, String) -> Unit,
     onDisconnectMqtt: () -> Unit
@@ -250,6 +252,14 @@ fun ScanScreen(
             fontSize = 14.sp,
             modifier = Modifier.padding(bottom = 24.dp)
         )
+        if (localNetworkStatus.isNotBlank()) {
+            Text(
+                text = "Wi-Fi discovery: " + localNetworkStatus,
+                color = Color(0xFF9AA4B2),
+                fontSize = 11.sp,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Remote MQTT: " + mqttStatus, color = Color(0xFF9AA4B2), fontSize = 11.sp, modifier = Modifier.weight(1f))
             TextButton(onClick = { showMqttDialog = true }) { Text("Remote setup") }
