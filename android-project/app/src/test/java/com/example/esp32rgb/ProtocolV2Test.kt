@@ -77,6 +77,18 @@ class ProtocolV2Test {
     }
 
     @Test
+    fun udpEnvelopeAddsTokenAndLittleEndianSequence() {
+        val token = "0123456789ABCDEF0123456789ABCDEF"
+        val frame = ProtocolV2.switchSet(2, true)
+        val sequence = 0x0102030405060708L
+        val envelope = ProtocolV2.udpEnvelope(token, sequence, frame)
+        assertEquals(32 + 8 + frame.size, envelope.size)
+        assertEquals(token, envelope.copyOfRange(0, 32).toString(Charsets.US_ASCII))
+        assertArrayEquals(byteArrayOf(8, 7, 6, 5, 4, 3, 2, 1), envelope.copyOfRange(32, 40))
+        assertArrayEquals(frame, envelope.copyOfRange(40, envelope.size))
+    }
+
+    @Test
     fun wifiStatusParserReadsSsidIpUdpTokenAndWifiMac() {
         val token = "0123456789ABCDEF0123456789ABCDEF".toByteArray(Charsets.UTF_8)
         val mac = "AA:BB:CC:DD:EE:FF".toByteArray(Charsets.UTF_8)
