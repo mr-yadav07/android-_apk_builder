@@ -13,6 +13,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -52,6 +54,7 @@ fun MainAppLayout(
     lastCommand: String,
     wifiStatus: String,
     localNetworkStatus: String,
+    mqttStatus: String,
     permissionsGranted: Boolean,
     bluetoothEnabled: Boolean,
     onRequestPermissions: () -> Unit,
@@ -64,6 +67,8 @@ fun MainAppLayout(
     onConfigureWifi: (String, String) -> Unit,
     onClearWifi: () -> Unit,
     onSetRelay: (Boolean) -> Unit,
+    onConnectMqtt: (String, Int, String, String, String) -> Unit,
+    onDisconnectMqtt: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     if (!permissionsGranted) {
@@ -89,11 +94,14 @@ fun MainAppLayout(
                     lastCommand = lastCommand,
                     wifiStatus = wifiStatus,
                     localNetworkStatus = localNetworkStatus,
+                    mqttStatus = mqttStatus,
                     onDisconnect = onDisconnect,
                     onWriteCommand = onWriteCommand,
                     onConfigureWifi = onConfigureWifi,
                     onClearWifi = onClearWifi,
-                    onSetRelay = onSetRelay
+                    onSetRelay = onSetRelay,
+                    onConnectMqtt = onConnectMqtt,
+                    onDisconnectMqtt = onDisconnectMqtt
                 )
             }
         }
@@ -353,11 +361,14 @@ fun ActiveControlScreen(
     lastCommand: String,
     wifiStatus: String,
     localNetworkStatus: String,
+    mqttStatus: String,
     onDisconnect: () -> Unit,
     onWriteCommand: (String) -> Unit,
     onConfigureWifi: (String, String) -> Unit,
     onClearWifi: () -> Unit,
-    onSetRelay: (Boolean) -> Unit
+    onSetRelay: (Boolean) -> Unit,
+    onConnectMqtt: (String, Int, String, String, String) -> Unit,
+    onDisconnectMqtt: () -> Unit
 ) {
     var powerState by remember { mutableStateOf(true) }
     var rawColor by remember { mutableStateOf(Color.Magenta) }
@@ -367,6 +378,12 @@ fun ActiveControlScreen(
     var showWifiDialog by remember { mutableStateOf(false) }
     var wifiSsid by remember { mutableStateOf("") }
     var wifiPassword by remember { mutableStateOf("") }
+    var showMqttDialog by remember { mutableStateOf(false) }
+    var mqttHost by remember { mutableStateOf("") }
+    var mqttPort by remember { mutableStateOf("8883") }
+    var mqttUsername by remember { mutableStateOf("") }
+    var mqttPassword by remember { mutableStateOf("") }
+    var mqttMac by remember { mutableStateOf("") }
 
     // Soft animated pulse for the glow visualizer
     val infiniteTransition = rememberInfiniteTransition()
@@ -458,6 +475,49 @@ fun ActiveControlScreen(
                 Switch(checked = relayOn, onCheckedChange = { relayOn = it; onSetRelay(it) })
             }
         }
+        Text(
+            text = "Remote MQTT: " + mqttStatus,
+            color = Color(0xFF9AA4B2),
+            fontSize = 11.sp,
+            modifier = Modifier.padding(top = 2.dp)
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { showMqttDialog = true }) { Text("Configure remote MQTT") }
+            if (mqttStatus.startsWith("Connected")) {
+                TextButton(onClick = onDisconnectMqtt) { Text("Disconnect remote") }
+            }
+        }
+        if (showMqttDialog) {
+            AlertDialog(
+                onDismissRequest = { showMqttDialog = false },
+                title = { Text("Remote control over MQTT/TLS") },
+                text = {
+                    Column(
+                        modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())
+                    ) {
+                        OutlinedTextField(value = mqttHost, onValueChange = { mqttHost = it }, label = { Text("Broker hostname") }, singleLine = true)
+                        OutlinedTextField(value = mqttPort, onValueChange = { mqttPort = it.filter(Char::isDigit).take(5) }, label = { Text("TLS port") }, singleLine = true)
+                        OutlinedTextField(value = mqttUsername, onValueChange = { mqttUsername = it }, label = { Text("Username (optional)") }, singleLine = true)
+                        OutlinedTextField(value = mqttPassword, onValueChange = { mqttPassword = it }, label = { Text("Password (optional)") }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                        OutlinedTextField(value = mqttMac, onValueChange = { mqttMac = it }, label = { Text("ESP32 MAC address") }, singleLine = true)
+                        Spacer(Modifier.height(8.dp))
+                        Text("Use the same private broker, TLS port, username and password configured in the ESP32 MqttConfig.h. Device topics are based on the MAC address.", fontSize = 11.sp, color = Color.Gray)
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            val port = mqttPort.toIntOrNull()
+                            if (port != null) onConnectMqtt(mqttHost, port, mqttUsername, mqttPassword, mqttMac)
+                            showMqttDialog = false
+                        },
+                        enabled = mqttHost.isNotBlank() && mqttMac.isNotBlank() && mqttPort.toIntOrNull() in 1..65535
+                    ) { Text("Connect") }
+                },
+                dismissButton = { TextButton(onClick = { showMqttDialog = false }) { Text("Cancel") } }
+            )
+        }
+
         if (showWifiDialog) {
             AlertDialog(
                 onDismissRequest = { showWifiDialog = false },
