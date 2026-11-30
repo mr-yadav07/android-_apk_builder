@@ -33,6 +33,8 @@ class MqttRemoteManager {
     val deviceStates: StateFlow<List<ProtocolV2.DeviceState>> = _deviceStates
     private val _candidates = MutableStateFlow<List<ProtocolV2.Candidate>>(emptyList())
     val candidates: StateFlow<List<ProtocolV2.Candidate>> = _candidates
+    private val _wifiStatus = MutableStateFlow("Unknown")
+    val wifiStatus: StateFlow<String> = _wifiStatus
 
     @Synchronized
     fun connect(
@@ -83,6 +85,22 @@ class MqttRemoteManager {
                     ProtocolV2.parseFrame(message.payload)?.let { frame ->
                         when (frame.first) {
                             ProtocolV2.CAPS -> ProtocolV2.parseCaps(frame.second)?.let { _candidates.value = it.second }
+                            ProtocolV2.WIFI_STATUS -> {
+                                val p = frame.second
+                                if (p.size >= 3) {
+                                    val state = p[0].toInt() and 0xFF
+                                    val label = when (state) { 0 -> "Disconnected"; 1 -> "Connecting"; 2 -> "Connected"; 3 -> "Reconnecting"; else -> "Unknown" }
+                                    val ssidLen = p[1].toInt() and 0xFF
+                                    val ssidEnd = 2 + ssidLen
+                                    if (ssidEnd < p.size) {
+                                        val ssid = p.copyOfRange(2, ssidEnd).toString(Charsets.UTF_8)
+                                        val ipLen = p[ssidEnd].toInt() and 0xFF
+                                        val ipEnd = ssidEnd + 1 + ipLen
+                                        val ip = if (ipEnd <= p.size) p.copyOfRange(ssidEnd + 1, ipEnd).toString(Charsets.UTF_8) else ""
+                                        _wifiStatus.value = listOf(label, ssid, ip).filter { it.isNotBlank() }.joinToString(" • ")
+                                    } else _wifiStatus.value = label
+                                }
+                            }
                             ProtocolV2.STATUS_MSG ->
                                 ProtocolV2.parseStatus(frame.second)?.let { _deviceStates.value = it }
                             ProtocolV2.UPDATE ->
