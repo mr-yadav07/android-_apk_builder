@@ -6,8 +6,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.net.DatagramPacket
 import java.net.InetAddress
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.net.DatagramSocket
 import java.net.InetSocketAddress
 import java.nio.charset.StandardCharsets
@@ -100,18 +98,13 @@ class UdpDiscoveryManager(private val context: Context) {
         return try {
             val udp = socket ?: return false
             activeToken = token.uppercase()
-            val prefix = activeToken.toByteArray(StandardCharsets.US_ASCII)
             val sequencePrefs = context.getSharedPreferences("esp32_udp_sequences", Context.MODE_PRIVATE)
             val sequenceKey = "seq_" + mac.replace(":", "")
             val previousSequence = sequencePrefs.getLong(sequenceKey, 0L)
             val wallSequence = System.currentTimeMillis() * 1000L
             val sequence = maxOf(wallSequence, previousSequence + 1L)
             sequencePrefs.edit().putLong(sequenceKey, sequence).apply()
-            val sequenceBytes = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(sequence).array()
-            val datagram = ByteArray(prefix.size + sequenceBytes.size + protocolFrame.size)
-            prefix.copyInto(datagram, 0)
-            sequenceBytes.copyInto(datagram, prefix.size)
-            protocolFrame.copyInto(datagram, prefix.size + sequenceBytes.size)
+            val datagram = ProtocolV2.udpEnvelope(activeToken, sequence, protocolFrame)
             val target = InetAddress.getByName(device.ip)
             udp.send(DatagramPacket(datagram, datagram.size, target, device.udpPort))
             true
