@@ -121,6 +121,8 @@ public:
             if (doConfig) {
                 nextSsid = pendingSsid;
                 nextPassword = pendingPassword;
+                pendingSsid = "";
+                pendingPassword = "";
             }
             pendingClear = false;
             pendingConfig = false;
