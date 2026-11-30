@@ -621,7 +621,10 @@ fun ActiveControlScreen(
                     color = Color(0xFF6C6C80),
                     fontSize = 10.sp
                 )
-                TextButton(onClick = { showWifiDialog = true }) { Text("Configure phone hotspot") }
+                TextButton(
+                    enabled = connectionState == ConnectionState.CONNECTED,
+                    onClick = { showWifiDialog = true }
+                ) { Text(if (connectionState == ConnectionState.CONNECTED) "Configure phone hotspot" else "Wi-Fi setup requires BLE") }
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text("Relay output", color = Color.White, fontSize = 12.sp)
