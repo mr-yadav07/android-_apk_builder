@@ -37,6 +37,8 @@ class MqttRemoteManager {
     val wifiStatus: StateFlow<String> = _wifiStatus
     private val _udpToken = MutableStateFlow("")
     val udpToken: StateFlow<String> = _udpToken
+    private val _deviceMac = MutableStateFlow("")
+    val deviceMac: StateFlow<String> = _deviceMac
 
     @Synchronized
     fun connect(
@@ -56,6 +58,7 @@ class MqttRemoteManager {
         _wifiStatus.value = "Unknown"
         _udpToken.value = ""
 
+        _deviceMac.value = cleanMac
         commandTopic = "esp32/$cleanMac/command"
         statusTopic = "esp32/$cleanMac/status"
         availabilityTopic = "esp32/$cleanMac/availability"
@@ -195,5 +198,7 @@ class MqttRemoteManager {
             Log.w(TAG, "MQTT disconnect cleanup failed", e)
         }
         _status.value = "Disconnected"
+        _deviceMac.value = ""
+        _udpToken.value = ""
     }
 }
