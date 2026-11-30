@@ -29,6 +29,7 @@ import com.example.esp32rgb.ui.theme.ESP32RGBControllerTheme
 class MainActivity : ComponentActivity() {
 
     private lateinit var bleManager: BleManager
+    private lateinit var udpDiscoveryManager: UdpDiscoveryManager
 
     // Permission state tracker
     private var permissionsGranted by mutableStateOf(false)
@@ -70,6 +71,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         bleManager = BleManager(applicationContext)
+        udpDiscoveryManager = UdpDiscoveryManager()
+        udpDiscoveryManager.start()
         checkPermissions()
 
         setContent {
@@ -83,6 +86,8 @@ class MainActivity : ComponentActivity() {
                     val isScanning by bleManager.isScanning.collectAsState()
                     val lastCommand by bleManager.lastCommand.collectAsState()
                     val wifiStatus by bleManager.wifiStatus.collectAsState()
+                    val udpDevices by udpDiscoveryManager.devices.collectAsState()
+                    val localNetworkStatus = udpDevices.joinToString { it.ip + " (" + it.mac + ")" }
 
                     MainAppLayout(
                         connectionState = connectionState,
@@ -90,6 +95,7 @@ class MainActivity : ComponentActivity() {
                         isScanning = isScanning,
                         lastCommand = lastCommand,
                         wifiStatus = wifiStatus,
+                        localNetworkStatus = localNetworkStatus,
                         permissionsGranted = permissionsGranted,
                         bluetoothEnabled = isBluetoothEnabled(),
                         onRequestPermissions = { requestPermissions() },
@@ -116,6 +122,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        if (::udpDiscoveryManager.isInitialized) udpDiscoveryManager.stop()
+        if (::bleManager.isInitialized) bleManager.disconnect()
+        super.onDestroy()
     }
 
     override fun onResume() {
