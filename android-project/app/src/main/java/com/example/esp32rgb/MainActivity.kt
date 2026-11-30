@@ -95,8 +95,9 @@ class MainActivity : ComponentActivity() {
                     val mqttCandidates by mqttRemoteManager.candidates.collectAsState()
                     val bleStates by bleManager.deviceStates.collectAsState()
                     val mqttStates by mqttRemoteManager.deviceStates.collectAsState()
-                    val candidates = if (bleCandidates.isNotEmpty()) bleCandidates else mqttCandidates
-                    val deviceStates = if (bleManager.connectionState.value == ConnectionState.CONNECTED) bleStates else mqttStates
+                    val bleActive = bleManager.connectionState.value != ConnectionState.DISCONNECTED
+                    val candidates = if (bleActive) bleCandidates else mqttCandidates
+                    val deviceStates = if (bleActive) bleStates else mqttStates
 
                     MainAppLayout(
                         connectionState = connectionState,
