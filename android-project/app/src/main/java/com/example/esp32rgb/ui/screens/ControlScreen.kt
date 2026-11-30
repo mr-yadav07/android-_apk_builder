@@ -265,7 +265,7 @@ fun ScanScreen(
                         OutlinedTextField(value = mqttPort, onValueChange = { mqttPort = it.filter(Char::isDigit).take(5) }, label = { Text("TLS port") }, singleLine = true)
                         OutlinedTextField(value = mqttUsername, onValueChange = { mqttUsername = it }, label = { Text("Android app username") }, singleLine = true)
                         OutlinedTextField(value = mqttPassword, onValueChange = { mqttPassword = it }, label = { Text("Android app password") }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
-                        OutlinedTextField(value = mqttMac, onValueChange = { mqttMac = it }, label = { Text("ESP32 MAC address") }, singleLine = true)
+                        OutlinedTextField(value = mqttMac, onValueChange = { mqttMac = it }, label = { Text("ESP32 Wi-Fi MAC address") }, singleLine = true)
                         Text("Use the same broker hostname and TLS port as the ESP32. Enter the Android app account from the broker ACL; it is separate from the ESP32 device account.", fontSize = 11.sp, color = Color.Gray)
                     }
                 },
@@ -608,7 +608,7 @@ fun ActiveControlScreen(
                         OutlinedTextField(value = mqttPort, onValueChange = { mqttPort = it.filter(Char::isDigit).take(5) }, label = { Text("TLS port") }, singleLine = true)
                         OutlinedTextField(value = mqttUsername, onValueChange = { mqttUsername = it }, label = { Text("Username (optional)") }, singleLine = true)
                         OutlinedTextField(value = mqttPassword, onValueChange = { mqttPassword = it }, label = { Text("Password (optional)") }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
-                        OutlinedTextField(value = mqttMac, onValueChange = { mqttMac = it }, label = { Text("ESP32 MAC address") }, singleLine = true)
+                        OutlinedTextField(value = mqttMac, onValueChange = { mqttMac = it }, label = { Text("ESP32 Wi-Fi MAC address") }, singleLine = true)
                         Spacer(Modifier.height(8.dp))
                         Text("Use the same broker hostname and TLS port as the ESP32. Enter the Android app account from the broker ACL; it is separate from the ESP32 device account. Device topics are based on the MAC address.", fontSize = 11.sp, color = Color.Gray)
                     }
