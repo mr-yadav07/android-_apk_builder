@@ -1,0 +1,140 @@
+package com.example.esp32rgb
+
+import android.util.Log
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import org.eclipse.paho.client.mqttv3.IMqttActionListener
+import org.eclipse.paho.client.mqttv3.IMqttToken
+import org.eclipse.paho.client.mqttv3.MqttAsyncClient
+import org.eclipse.paho.client.mqttv3.MqttCallbackExtended
+import org.eclipse.paho.client.mqttv3.MqttConnectOptions
+import org.eclipse.paho.client.mqttv3.MqttMessage
+import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence
+import javax.net.ssl.SSLSocketFactory
+import java.util.UUID
+
+/**
+ * MQTT/TLS client matching the ESP32 firmware topic contract:
+ * esp32/<MAC>/command and esp32/<MAC>/status.
+ * TLS uses Android's system trust store; certificate verification stays enabled.
+ */
+class MqttRemoteManager {
+    companion object { private const val TAG = "MqttRemote" }
+
+    private var client: MqttAsyncClient? = null
+    private var commandTopic: String = ""
+    private var statusTopic: String = ""
+
+    private val _status = MutableStateFlow("Disconnected")
+    val status: StateFlow<String> = _status
+    private val _deviceStates = MutableStateFlow<List<ProtocolV2.DeviceState>>(emptyList())
+    val deviceStates: StateFlow<List<ProtocolV2.DeviceState>> = _deviceStates
+
+    @Synchronized
+    fun connect(
+        host: String,
+        port: Int,
+        username: String,
+        password: String,
+        deviceMac: String
+    ): Boolean {
+        val cleanHost = host.trim()
+        val cleanMac = deviceMac.trim().uppercase()
+        if (cleanHost.isBlank() || port !in 1..65535 || cleanMac.isBlank()) return false
+        disconnect()
+
+        commandTopic = "esp32/$cleanMac/command"
+        statusTopic = "esp32/$cleanMac/status"
+        return try {
+            val mqtt = MqttAsyncClient(
+                "ssl://$cleanHost:$port",
+                "ESP32RGB-Android-" + UUID.randomUUID(),
+                MemoryPersistence()
+            )
+            client = mqtt
+            mqtt.setCallback(object : MqttCallbackExtended {
+                override fun connectComplete(reconnect: Boolean, serverURI: String) {
+                    _status.value = "Connected • $cleanMac"
+                    try { mqtt.subscribe(statusTopic, 1) }
+                    catch (e: Exception) { Log.e(TAG, "Status subscription failed", e) }
+                }
+
+                override fun connectionLost(cause: Throwable?) {
+                    _status.value = "Connection lost"
+                    if (cause != null) Log.w(TAG, "MQTT connection lost", cause)
+                }
+
+                override fun messageArrived(topic: String, message: MqttMessage) {
+                    if (topic != statusTopic) return
+                    ProtocolV2.parseFrame(message.payload)?.let { frame ->
+                        if (frame.first == ProtocolV2.STATUS_MSG || frame.first == ProtocolV2.UPDATE) {
+                            ProtocolV2.parseStatus(frame.second)?.let { _deviceStates.value = it }
+                        }
+                    }
+                }
+
+                override fun deliveryComplete(token: IMqttToken) = Unit
+            })
+
+            val options = MqttConnectOptions().apply {
+                isCleanSession = true
+                isAutomaticReconnect = true
+                connectionTimeout = 12
+                keepAliveInterval = 30
+                socketFactory = SSLSocketFactory.getDefault() as SSLSocketFactory
+                if (username.isNotBlank()) {
+                    userName = username
+                    setPassword(password.toCharArray())
+                }
+            }
+            _status.value = "Connecting to TLS broker"
+            mqtt.connect(options, null, object : IMqttActionListener {
+                override fun onSuccess(asyncActionToken: IMqttToken) {
+                    _status.value = "Connected • $cleanMac"
+                    try { mqtt.subscribe(statusTopic, 1) }
+                    catch (e: Exception) { Log.e(TAG, "Status subscription failed", e) }
+                }
+
+                override fun onFailure(asyncActionToken: IMqttToken, exception: Throwable) {
+                    _status.value = "Connection failed"
+                    Log.e(TAG, "MQTT connect failed", exception)
+                }
+            })
+            true
+        } catch (e: Exception) {
+            _status.value = "Connection failed"
+            Log.e(TAG, "Unable to start MQTT client", e)
+            false
+        }
+    }
+
+    @Synchronized
+    fun publishCommand(frame: ByteArray): Boolean {
+        val mqtt = client ?: return false
+        if (!mqtt.isConnected || frame.size !in 6..514) return false
+        return try {
+            val message = MqttMessage(frame).apply {
+                qos = 1
+                isRetained = false
+            }
+            mqtt.publish(commandTopic, message)
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "MQTT command publish failed", e)
+            false
+        }
+    }
+
+    @Synchronized
+    fun disconnect() {
+        val old = client
+        client = null
+        try {
+            if (old?.isConnected == true) old.disconnect()
+            old?.close()
+        } catch (e: Exception) {
+            Log.w(TAG, "MQTT disconnect cleanup failed", e)
+        }
+        _status.value = "Disconnected"
+    }
+}
