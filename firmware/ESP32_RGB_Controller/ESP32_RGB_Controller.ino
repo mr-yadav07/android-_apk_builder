@@ -310,6 +310,7 @@ static void flushFeedback() {
 }
 void setup() {
   Serial.begin(115200);
+  network.setUdpCommandHandler(onCommand);
   network.begin();
   remoteRelay.begin(WiFi.macAddress(),onCommand);
   for (size_t i=0;i<CANDIDATE_COUNT;i++) {
@@ -336,7 +337,7 @@ void setup() {
   auto* advertising=NimBLEDevice::getAdvertising(); advertising->addServiceUUID(SERVICE_UUID); advertising->start();
 }
 static void sendWifiStatus() {
-  uint8_t payload[64];
+  uint8_t payload[96];
   size_t n=network.statusPayload(payload,sizeof(payload));
   if (!n) return;
   std::vector<uint8_t> p(payload,payload+n);
