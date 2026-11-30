@@ -286,34 +286,46 @@ class BleManager(private val context: Context) {
         }, delay)
     }
 
-    fun writeCommand(command: String): Boolean {
-        val packet = when {
+    fun encodeCommand(command: String): ByteArray? {
+        return when {
             command.startsWith("POWER:") -> {
                 rgbPower = command.substringAfter(':').toIntOrNull() != 0
                 ProtocolV2.rgbSet(1, rgbRed, rgbGreen, rgbBlue, rgbBrightness, rgbPower)
             }
             command.startsWith("BRIGHT:") -> {
-                rgbBrightness = command.substringAfter(':').toIntOrNull()?.coerceIn(0, 255) ?: return false
+                rgbBrightness = command.substringAfter(':').toIntOrNull()?.coerceIn(0, 255) ?: return null
                 ProtocolV2.rgbSet(1, rgbRed, rgbGreen, rgbBlue, rgbBrightness, rgbPower)
             }
             command.startsWith("COLOR:") -> {
                 val c = command.substringAfter(':').split(',').mapNotNull { it.toIntOrNull() }
-                if (c.size != 3) return false
-                rgbRed = c[0].coerceIn(0, 255); rgbGreen = c[1].coerceIn(0, 255); rgbBlue = c[2].coerceIn(0, 255)
+                if (c.size != 3) return null
+                rgbRed = c[0].coerceIn(0, 255)
+                rgbGreen = c[1].coerceIn(0, 255)
+                rgbBlue = c[2].coerceIn(0, 255)
                 ProtocolV2.rgbSet(1, rgbRed, rgbGreen, rgbBlue, rgbBrightness, true)
             }
             command.startsWith("EFFECT:") -> {
-                val uiEffect = command.substringAfter(':').toIntOrNull() ?: return false
-                val firmwareEffect = when (uiEffect) { 2 -> 1; 3 -> 2; 4 -> 4; else -> return true }
+                val uiEffect = command.substringAfter(':').toIntOrNull() ?: return null
+                val firmwareEffect = when (uiEffect) { 2 -> 1; 3 -> 2; 4 -> 4; else -> return null }
                 ProtocolV2.effectSet(1, firmwareEffect, 128)
             }
-            command.startsWith("RELAY:") -> ProtocolV2.switchSet(2, command.substringAfter(':').toIntOrNull() != 0)
-            else -> return false
+            command.startsWith("RELAY:") ->
+                ProtocolV2.switchSet(2, command.substringAfter(':').toIntOrNull() != 0)
+            else -> null
         }
+    }
+
+    fun writeCommand(command: String): Boolean {
+        val packet = encodeCommand(command) ?: return false
         return sendFrame(packet, command)
     }
 
-    fun setRelay(on: Boolean) = sendFrame(ProtocolV2.switchSet(2, on), "RELAY:${if (on) 1 else 0}")
+    fun encodeRelay(on: Boolean): ByteArray = ProtocolV2.switchSet(2, on)
+
+    fun sendRawFrame(bytes: ByteArray, label: String = "Protocol v2 frame"): Boolean =
+        sendFrame(bytes, label)
+
+    fun setRelay(on: Boolean) = sendFrame(encodeRelay(on), "RELAY:${if (on) 1 else 0}")
 
     fun configureWifi(ssid: String, password: String): Boolean = try {
         sendFrame(ProtocolV2.wifiConfig(ssid, password), "Wi-Fi credentials sent")
