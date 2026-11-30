@@ -82,12 +82,14 @@ class MainActivity : ComponentActivity() {
                     val scannedDevices by bleManager.scannedDevices.collectAsState()
                     val isScanning by bleManager.isScanning.collectAsState()
                     val lastCommand by bleManager.lastCommand.collectAsState()
+                    val wifiStatus by bleManager.wifiStatus.collectAsState()
 
                     MainAppLayout(
                         connectionState = connectionState,
                         scannedDevices = scannedDevices,
                         isScanning = isScanning,
                         lastCommand = lastCommand,
+                        wifiStatus = wifiStatus,
                         permissionsGranted = permissionsGranted,
                         bluetoothEnabled = isBluetoothEnabled(),
                         onRequestPermissions = { requestPermissions() },
@@ -96,6 +98,13 @@ class MainActivity : ComponentActivity() {
                         onStopScan = { bleManager.stopScanning() },
                         onConnect = { device -> bleManager.connect(device) },
                         onDisconnect = { bleManager.disconnect() },
+                        onConfigureWifi = { ssid, password ->
+                            if (!bleManager.configureWifi(ssid, password)) Toast.makeText(this, "Wi-Fi provisioning write failed", Toast.LENGTH_SHORT).show()
+                        },
+                        onClearWifi = { bleManager.clearWifiCredentials() },
+                        onSetRelay = { on ->
+                            if (!bleManager.setRelay(on)) Toast.makeText(this, "Relay command failed", Toast.LENGTH_SHORT).show()
+                        },
                         onWriteCommand = { cmd -> 
                             val success = bleManager.writeCommand(cmd)
                             if (!success) {
