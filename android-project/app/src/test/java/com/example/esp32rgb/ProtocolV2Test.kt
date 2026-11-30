@@ -1,0 +1,66 @@
+package com.example.esp32rgb
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertArrayEquals
+import org.junit.Test
+
+class ProtocolV2Test {
+    @Test
+    fun frameRoundTripPreservesTypeAndPayload() {
+        val payload = byteArrayOf(1, 2, 3, 4)
+        val encoded = ProtocolV2.frame(ProtocolV2.STATUS_REQUEST, payload)
+        val decoded = ProtocolV2.parseFrame(encoded)
+        assertNotNull(decoded)
+        assertEquals(ProtocolV2.STATUS_REQUEST, decoded!!.first)
+        assertArrayEquals(payload, decoded.second)
+        assertEquals(4, encoded[4].toInt() and 0xFF)
+        assertEquals(0, encoded[5].toInt() and 0xFF)
+    }
+
+    @Test
+    fun switchCommandMatchesFirmwareRecordLayout() {
+        val frame = ProtocolV2.switchSet(2, true)
+        assertArrayEquals(
+            byteArrayOf(0xEC.toByte(), 0x53, 2, ProtocolV2.SWITCH_SET.toByte(), 3, 0, 1, 2, 1),
+            frame
+        )
+    }
+
+    @Test
+    fun wifiConfigUsesLengthPrefixedUtf8Credentials() {
+        val frame = ProtocolV2.wifiConfig("hotspot", "12345678")
+        val decoded = ProtocolV2.parseFrame(frame)!!
+        assertEquals(ProtocolV2.WIFI_CONFIG, decoded.first)
+        assertEquals(7, decoded.second[0].toInt() and 0xFF)
+        assertEquals(8, decoded.second[1].toInt() and 0xFF)
+        assertEquals("hotspot", decoded.second.copyOfRange(2, 9).toString(Charsets.UTF_8))
+        assertEquals("12345678", decoded.second.copyOfRange(9, 17).toString(Charsets.UTF_8))
+    }
+
+    @Test
+    fun statusParserReadsSwitchRgbAndEffectRecords() {
+        val payload = byteArrayOf(
+            3,
+            1, 2, 1,
+            2, 1, 255.toByte(), 10, 20, 200.toByte(), 1,
+            3, 1, 2, 128.toByte()
+        )
+        val states = ProtocolV2.parseStatus(payload)
+        assertNotNull(states)
+        assertEquals(3, states!!.size)
+        assertEquals(true, states[0].on)
+        assertEquals(255, states[1].red)
+        assertEquals(10, states[1].green)
+        assertEquals(2, states[2].effect)
+        assertEquals(128, states[2].speed)
+    }
+
+    @Test
+    fun malformedFramesAreRejected() {
+        assertNull(ProtocolV2.parseFrame(byteArrayOf(0, 1, 2)))
+        val valid = ProtocolV2.frame(ProtocolV2.STATUS_REQUEST)
+        assertNull(ProtocolV2.parseFrame(valid.copyOf(valid.size - 1)))
+    }
+}
