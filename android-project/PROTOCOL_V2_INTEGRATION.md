@@ -15,7 +15,7 @@ The Android GATT manager serializes descriptor/characteristic operations and neg
 ## Network paths
 
 - BLE: direct control and provisioning; remains the fallback path.
-- UDP: same-hotspot discovery on port 4210. Beacon format: `ESP32RGB/2|MAC|IP|4211`.
+- UDP: same-hotspot discovery on port 4210. Beacon format: `ESP32RGB/2|MAC|IP|4210`.
 - MQTT/TLS: optional remote path. Firmware topic names are `esp32/<MAC>/command` and `esp32/<MAC>/status`. It remains disabled until a private broker hostname, account, and trusted CA certificate are set in `firmware/ESP32_RGB_Controller/MqttConfig.h`.
 
 See [firmware/README.md](../firmware/README.md) for wiring, firmware build and MQTT configuration.
