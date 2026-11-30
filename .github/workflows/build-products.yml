@@ -42,6 +42,7 @@ jobs:
           arduino-cli core install esp32:esp32
           arduino-cli lib install NimBLE-Arduino
           arduino-cli lib install Adafruit NeoPixel
+          arduino-cli lib install PubSubClient
       - name: Compile ESP32 Dev Module firmware
         run: |
           arduino-cli compile --fqbn esp32:esp32:esp32 --warnings all firmware/ESP32_RGB_Controller
