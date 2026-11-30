@@ -22,14 +22,9 @@ Create the password file using the Mosquitto container:
 ```sh
 mkdir -p config certs data log
 cp config/acl.example config/acl
-docker run --rm -it --user 0:0 -v "$PWD/config:/mosquitto/config" eclipse-mosquitto:2 \
-  mosquitto_passwd -c /mosquitto/config/passwords ESP32_DEVICE_USERNAME
-docker run --rm -it --user 0:0 -v "$PWD/config:/mosquitto/config" eclipse-mosquitto:2 \
-  mosquitto_passwd /mosquitto/config/passwords ESP32_ANDROID_APP
-sudo chown 1883:1883 config/passwords config/acl
-sudo chmod 640 config/passwords config/acl
-sudo mkdir -p data log
-sudo chown -R 1883:1883 data log
+docker run --rm -it --user 0:0 --entrypoint mosquitto_passwd \
+  -v "$PWD/config:/mosquitto/config" \
+  eclipse-mosquitto:2 -c /mosquitto/config/passwords ESP32_DEVICE_USERNAME
 ```
 
 Use strong, different passwords. Do not commit `config/passwords`, `config/acl`, private keys, or broker secrets.
