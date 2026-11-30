@@ -1,0 +1,185 @@
+#pragma once
+
+#include <Arduino.h>
+#include <WiFi.h>
+#include <WiFiUdp.h>
+#include <Preferences.h>
+
+/**
+ * Non-blocking Wi-Fi station manager for ESP32 RGB Controller.
+ *
+ * BLE integration:
+ *   network.handleBleExtension(type, payload, payloadLen);
+ *   network.tick(); // call frequently from loop()
+ *   if (network.takeStatusChanged()) notify BLE with network.statusPayload(...)
+ *
+ * Wi-Fi extension opcodes: 0x30 CONFIG, 0x31 STATUS, 0x32 CLEAR.
+ */
+class Esp32NetworkManager {
+public:
+    static constexpr uint8_t WIFI_CONFIG = 0x30;
+    static constexpr uint8_t WIFI_STATUS = 0x31;
+    static constexpr uint8_t WIFI_CLEAR  = 0x32;
+    static constexpr uint16_t DISCOVERY_PORT = 4210;
+
+    enum State : uint8_t { DISCONNECTED = 0, CONNECTING = 1, CONNECTED = 2, RECONNECTING = 3 };
+
+    bool begin() {
+        prefs.begin("rgb-net", false);
+        ssid = prefs.getString("ssid", "");
+        password = prefs.getString("pass", "");
+        WiFi.mode(WIFI_STA);
+        WiFi.persistent(false);
+        WiFi.setAutoReconnect(false);
+        udp.begin(DISCOVERY_PORT);
+        if (ssid.length()) startConnect(false);
+        else setState(DISCONNECTED);
+        return true;
+    }
+
+    // Returns false for malformed or unsupported BLE extension frames.
+    bool handleBleExtension(uint8_t type, const uint8_t* payload, size_t length) {
+        if (type == WIFI_CLEAR) {
+            if (length != 0) return false;
+            clearCredentials();
+            return true;
+        }
+        if (type != WIFI_CONFIG || payload == nullptr || length < 2) return false;
+        const size_t ssidLen = payload[0];
+        const size_t passLen = payload[1];
+        if (ssidLen == 0 || ssidLen > 32 || passLen > 63 ||
+            length != 2 + ssidLen + passLen) return false;
+
+        String newSsid;
+        String newPassword;
+        newSsid.reserve(ssidLen);
+        newPassword.reserve(passLen);
+        for (size_t i = 0; i < ssidLen; ++i) newSsid += char(payload[2 + i]);
+        for (size_t i = 0; i < passLen; ++i) newPassword += char(payload[2 + ssidLen + i]);
+        return configure(newSsid, newPassword);
+    }
+
+    bool configure(const String& newSsid, const String& newPassword) {
+        if (!newSsid.length() || newSsid.length() > 32 || newPassword.length() > 63) return false;
+        ssid = newSsid;
+        password = newPassword;
+        prefs.putString("ssid", ssid);
+        prefs.putString("pass", password);
+        retryDelayMs = 1500;
+        startConnect(false);
+        return true;
+    }
+
+    void clearCredentials() {
+        prefs.remove("ssid");
+        prefs.remove("pass");
+        ssid = "";
+        password = "";
+        WiFi.disconnect(true, true);
+        retryAt = 0;
+        setState(DISCONNECTED);
+    }
+
+    void tick() {
+        const uint32_t now = millis();
+        const bool connectedNow = WiFi.status() == WL_CONNECTED;
+        if (connectedNow) {
+            if (state != CONNECTED) {
+                retryDelayMs = 1500;
+                setState(CONNECTED);
+            }
+            if (uint32_t(now - lastBeaconAt) >= 2000) {
+                lastBeaconAt = now;
+                sendDiscoveryBeacon();
+            }
+            // Consume but intentionally ignore inbound UDP by default.
+            // Add authenticated command handling here before enabling UDP control.
+            int packetSize = udp.parsePacket();
+            if (packetSize > 0) {
+                while (udp.available()) udp.read();
+            }
+            return;
+        }
+
+        if (state == CONNECTED) {
+            setState(RECONNECTING);
+            retryAt = now + retryDelayMs;
+        }
+        if (ssid.length() && state != CONNECTING && int32_t(now - retryAt) >= 0) {
+            startConnect(true);
+        }
+        if (state == CONNECTING && uint32_t(now - connectStartedAt) > 15000) {
+            WiFi.disconnect(false, false);
+            setState(RECONNECTING);
+            retryAt = now + retryDelayMs;
+            retryDelayMs = min<uint32_t>(retryDelayMs * 2, 30000);
+        }
+    }
+
+    State getState() const { return state; }
+    bool connected() const { return state == CONNECTED && WiFi.status() == WL_CONNECTED; }
+    bool takeStatusChanged() {
+        const bool changed = statusChanged;
+        statusChanged = false;
+        return changed;
+    }
+    String getSsid() const { return ssid; }
+    String getIp() const { return connected() ? WiFi.localIP().toString() : String(""); }
+    String getDeviceId() const { return WiFi.macAddress(); }
+
+    // Output payload for BLE WIFI_STATUS (not a full EC 53 frame).
+    // [state:u8][ssidLen:u8][ssid][ipLen:u8][ip]
+    size_t statusPayload(uint8_t* out, size_t capacity) const {
+        if (!out || capacity < 3) return 0;
+        const String shownSsid = connected() ? WiFi.SSID() : ssid;
+        const String ip = getIp();
+        const size_t sLen = min<size_t>(shownSsid.length(), 32);
+        const size_t ipLen = min<size_t>(ip.length(), 15);
+        const size_t needed = 3 + sLen + ipLen;
+        if (capacity < needed) return 0;
+        size_t i = 0;
+        out[i++] = uint8_t(state);
+        out[i++] = uint8_t(sLen);
+        for (size_t n = 0; n < sLen; ++n) out[i++] = uint8_t(shownSsid[n]);
+        out[i++] = uint8_t(ipLen);
+        for (size_t n = 0; n < ipLen; ++n) out[i++] = uint8_t(ip[n]);
+        return i;
+    }
+
+private:
+    Preferences prefs;
+    WiFiUDP udp;
+    String ssid;
+    String password;
+    State state = DISCONNECTED;
+    bool statusChanged = false;
+    uint32_t retryAt = 0;
+    uint32_t connectStartedAt = 0;
+    uint32_t lastBeaconAt = 0;
+    uint32_t retryDelayMs = 1500;
+
+    void setState(State next) {
+        if (state != next) {
+            state = next;
+            statusChanged = true;
+        }
+    }
+
+    void startConnect(bool retry) {
+        if (!ssid.length()) { setState(DISCONNECTED); return; }
+        WiFi.mode(WIFI_STA);
+        WiFi.begin(ssid.c_str(), password.c_str());
+        connectStartedAt = millis();
+        retryAt = connectStartedAt + 15000;
+        setState(retry ? RECONNECTING : CONNECTING);
+    }
+
+    void sendDiscoveryBeacon() {
+        if (!connected()) return;
+        const String packet = String("ESP32RGB/2|") + WiFi.macAddress() + "|" +
+                              WiFi.localIP().toString() + "|4211";
+        udp.beginPacket(IPAddress(255, 255, 255, 255), DISCOVERY_PORT);
+        udp.write(reinterpret_cast<const uint8_t*>(packet.c_str()), packet.length());
+        udp.endPacket();
+    }
+};
