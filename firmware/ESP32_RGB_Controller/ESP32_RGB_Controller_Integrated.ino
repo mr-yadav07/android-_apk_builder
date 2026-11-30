@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <NimBLEDevice.h>
 #include "Esp32NetworkManager.h"
+#include "Esp32MqttRelay.h"
 #include <Adafruit_NeoPixel.h>
 #include <vector>
 #include <cstring>
@@ -15,6 +16,7 @@
 #define RELAY_INACTIVE_LEVEL ((RELAY_ACTIVE_LEVEL) == HIGH ? LOW : HIGH)
 
 static Esp32NetworkManager network;
+static Esp32MqttRelay remoteRelay;
 
 static const char DEVICE_NAME[] = "ESP32";
 static constexpr char SERVICE_UUID[] = "a6c60001-6b9f-4d8e-a251-5bd248e8c101";
@@ -83,6 +85,7 @@ static void sendFrame(uint8_t type, const std::vector<uint8_t>& payload) {
   frame.insert(frame.end(),payload.begin(),payload.end());
   eventChar->setValue(frame.data(),frame.size());
   eventChar->notify();
+  remoteRelay.publishFrame(type,p);
 }
 static void queueState(uint8_t kind, uint8_t id, bool immediate=false) {
   int ix=indexOf(kind==EFFECT_KIND?RGB_KIND:kind,id);
@@ -308,6 +311,7 @@ static void flushFeedback() {
 void setup() {
   Serial.begin(115200);
   network.begin();
+  remoteRelay.begin(WiFi.macAddress(),onCommand);
   for (size_t i=0;i<CANDIDATE_COUNT;i++) {
     const Candidate& c=CANDIDATES[i];
     if (c.kind==SWITCH_KIND) { digitalWrite(c.pin,RELAY_INACTIVE_LEVEL); pinMode(c.pin,OUTPUT); states[i].switchOn=false; }
@@ -339,6 +343,7 @@ static void sendWifiStatus() {
 }
 void loop() {
   network.tick();
+  remoteRelay.tick();
   if (network.takeStatusChanged()) wantWifiStatus=true;
   if (wantCaps) { wantCaps=false; sendCaps(); }
   if (wantStatus) { wantStatus=false; sendStatus(); }
