@@ -35,6 +35,7 @@ public:
         prefs.begin("rgb-net", false);
         ssid = prefs.getString("ssid", "");
         password = prefs.getString("pass", "");
+        WiFi.mode(WIFI_STA); // Start the radio before drawing the per-device random token.
         udpToken = prefs.getString("udpkey", "");
         if (udpToken.length() != 32) {
             static const char HEX[] = "0123456789ABCDEF";
@@ -48,7 +49,6 @@ public:
             }
             prefs.putString("udpkey", udpToken);
         }
-        WiFi.mode(WIFI_STA);
         WiFi.persistent(false);
         WiFi.setAutoReconnect(false);
         udp.begin(DISCOVERY_PORT);
