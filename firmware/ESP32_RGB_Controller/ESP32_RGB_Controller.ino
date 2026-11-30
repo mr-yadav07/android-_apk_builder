@@ -317,7 +317,8 @@ void setup() {
     if (c.kind==SWITCH_KIND) { digitalWrite(c.pin,RELAY_INACTIVE_LEVEL); pinMode(c.pin,OUTPUT); states[i].switchOn=false; }
     else {
       states[i].strip=new Adafruit_NeoPixel(c.leds,c.pin,NEO_GRB+NEO_KHZ800);
-      states[i].strip->begin(); states[i].strip->clear(); states[i].strip->show();
+      states[i].strip->begin();
+      renderRgb(&states[i],&c);
     }
   }
   char advName[18];
