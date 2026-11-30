@@ -190,7 +190,7 @@ static void onCommand(const uint8_t* d, size_t n) {
   if (n<6 || d[0]!=MAGIC0 || d[1]!=MAGIC1 || d[2]!=VERSION || rd16(d+4)!=n-6) return;
   uint8_t type=d[3]; const uint8_t* p=d+6; size_t len=n-6;
   if (type==CAPS_REQUEST && len==0) { wantCaps=true; return; }
-  if (type==STATUS_REQUEST && len==0) { wantStatus=true; return; }
+  if (type==STATUS_REQUEST && len==0) { wantStatus=true; wantWifiStatus=true; return; }
   if (type==WIFI_CONFIG || type==WIFI_CLEAR) {
     network.handleBleExtension(type,p,len);
     return;
