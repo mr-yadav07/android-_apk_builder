@@ -35,6 +35,8 @@ class MqttRemoteManager {
     val candidates: StateFlow<List<ProtocolV2.Candidate>> = _candidates
     private val _wifiStatus = MutableStateFlow("Unknown")
     val wifiStatus: StateFlow<String> = _wifiStatus
+    private val _udpToken = MutableStateFlow("")
+    val udpToken: StateFlow<String> = _udpToken
 
     @Synchronized
     fun connect(
@@ -52,6 +54,7 @@ class MqttRemoteManager {
         _deviceStates.value = emptyList()
         _candidates.value = emptyList()
         _wifiStatus.value = "Unknown"
+        _udpToken.value = ""
 
         commandTopic = "esp32/$cleanMac/command"
         statusTopic = "esp32/$cleanMac/status"
@@ -94,6 +97,7 @@ class MqttRemoteManager {
                             ProtocolV2.CAPS -> ProtocolV2.parseCaps(frame.second)?.let { _candidates.value = it.second }
                             ProtocolV2.WIFI_STATUS -> {
                                 val p = frame.second
+                                _udpToken.value = ""
                                 if (p.size >= 3) {
                                     val state = p[0].toInt() and 0xFF
                                     val label = when (state) { 0 -> "Disconnected"; 1 -> "Connecting"; 2 -> "Connected"; 3 -> "Reconnecting"; else -> "Unknown" }
@@ -104,6 +108,14 @@ class MqttRemoteManager {
                                         val ipLen = p[ssidEnd].toInt() and 0xFF
                                         val ipEnd = ssidEnd + 1 + ipLen
                                         val ip = if (ipEnd <= p.size) p.copyOfRange(ssidEnd + 1, ipEnd).toString(Charsets.UTF_8) else ""
+                                        if (ipEnd < p.size) {
+                                            val tokenLen = p[ipEnd].toInt() and 0xFF
+                                            val tokenEnd = ipEnd + 1 + tokenLen
+                                            if (tokenLen == 32 && tokenEnd <= p.size) {
+                                                val token = p.copyOfRange(ipEnd + 1, tokenEnd).toString(Charsets.UTF_8)
+                                                if (token.matches(Regex("[0-9A-Fa-f]{32}"))) _udpToken.value = token
+                                            }
+                                        }
                                         _wifiStatus.value = listOf(label, ssid, ip).filter { it.isNotBlank() }.joinToString(" • ")
                                     } else _wifiStatus.value = label
                                 }
