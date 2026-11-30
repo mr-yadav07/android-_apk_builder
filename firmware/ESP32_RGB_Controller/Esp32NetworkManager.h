@@ -255,35 +255,6 @@ private:
     uint32_t connectStartedAt = 0;
     uint32_t lastBeaconAt = 0;
     uint32_t retryDelayMs = 1500;
-    std::mutex pendingMutex;
-    String pendingSsid;
-    String pendingPassword;
-    bool pendingConfig = false;
-    bool pendingClear = false;
-
-    void processPendingConfig() {
-        String newSsid;
-        String newPassword;
-        bool doConfig = false;
-        bool doClear = false;
-        {
-            std::lock_guard<std::mutex> guard(pendingMutex);
-            if (pendingClear) {
-                doClear = true;
-                pendingClear = false;
-            } else if (pendingConfig) {
-                newSsid = pendingSsid;
-                newPassword = pendingPassword;
-                pendingSsid = "";
-                pendingPassword = "";
-                pendingConfig = false;
-                doConfig = true;
-            }
-        }
-        if (doClear) clearCredentials();
-        else if (doConfig) configure(newSsid, newPassword);
-    }
-
     void setState(State next) {
         if (state != next) {
             state = next;
