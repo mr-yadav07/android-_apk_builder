@@ -192,6 +192,7 @@ class BleManager(private val context: Context) {
             pumpWrites()
         }
 
+        @Synchronized
         override fun onCharacteristicWrite(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
             val completed = inFlightBytes
             writeInFlight = false
