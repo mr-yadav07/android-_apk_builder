@@ -77,6 +77,22 @@ class ProtocolV2Test {
     }
 
     @Test
+    fun wifiStatusParserReadsSsidIpUdpTokenAndWifiMac() {
+        val token = "0123456789ABCDEF0123456789ABCDEF".toByteArray(Charsets.UTF_8)
+        val mac = "AA:BB:CC:DD:EE:FF".toByteArray(Charsets.UTF_8)
+        val payload = byteArrayOf(2, 4) + "test".toByteArray(Charsets.UTF_8) +
+            byteArrayOf(7) + "1.2.3.4".toByteArray(Charsets.UTF_8) +
+            byteArrayOf(32) + token + byteArrayOf(17) + mac
+        val wifi = ProtocolV2.parseWifiStatus(payload)
+        assertNotNull(wifi)
+        assertEquals(2, wifi!!.state)
+        assertEquals("test", wifi.ssid)
+        assertEquals("1.2.3.4", wifi.ip)
+        assertEquals(String(token), wifi.token)
+        assertEquals("AA:BB:CC:DD:EE:FF", wifi.mac)
+    }
+
+    @Test
     fun malformedFramesAreRejected() {
         assertNull(ProtocolV2.parseFrame(byteArrayOf(0, 1, 2)))
         val valid = ProtocolV2.frame(ProtocolV2.STATUS_REQUEST)
