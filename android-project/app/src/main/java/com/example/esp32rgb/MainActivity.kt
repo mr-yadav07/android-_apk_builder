@@ -89,6 +89,10 @@ class MainActivity : ComponentActivity() {
                     val lastCommand by bleManager.lastCommand.collectAsState()
                     val bleWifiStatus by bleManager.wifiStatus.collectAsState()
                     val mqttWifiStatus by mqttRemoteManager.wifiStatus.collectAsState()
+                    val bleUdpToken by bleManager.udpToken.collectAsState()
+                    val mqttUdpToken by mqttRemoteManager.udpToken.collectAsState()
+                    val bleMac by bleManager.deviceMac.collectAsState()
+                    val mqttMac by mqttRemoteManager.deviceMac.collectAsState()
                     val udpDevices by udpDiscoveryManager.devices.collectAsState()
                     val localNetworkStatus = udpDevices.joinToString { it.ip + " (" + it.mac + ")" }
                     val mqttStatus by mqttRemoteManager.status.collectAsState()
@@ -100,6 +104,8 @@ class MainActivity : ComponentActivity() {
                     val candidates = if (bleActive) bleCandidates else mqttCandidates
                     val deviceStates = if (bleActive) bleStates else mqttStates
                     val wifiStatus = if (bleActive) bleWifiStatus else mqttWifiStatus
+                    val activeMac = if (bleActive) bleMac else mqttMac.ifBlank { bleMac }
+                    val udpToken = if (bleActive) bleUdpToken else mqttUdpToken.ifBlank { bleUdpToken }
 
                     MainAppLayout(
                         connectionState = connectionState,
@@ -127,15 +133,19 @@ class MainActivity : ComponentActivity() {
                             val frame = bleManager.encodeRelay(on, candidates)
                             val bleSent = bleManager.connectionState.value == ConnectionState.CONNECTED &&
                                 bleManager.sendRawFrame(frame, if (on) "RELAY:1" else "RELAY:0")
-                            val mqttSent = if (!bleSent) mqttRemoteManager.publishCommand(frame) else false
-                            if (!bleSent && !mqttSent) Toast.makeText(this, "Relay command failed", Toast.LENGTH_SHORT).show()
+                            val udpSent = !bleSent && activeMac.isNotBlank() &&
+                                udpDiscoveryManager.sendCommand(activeMac, udpToken, frame)
+                            val mqttSent = if (!bleSent && !udpSent) mqttRemoteManager.publishCommand(frame) else false
+                            if (!bleSent && !udpSent && !mqttSent) Toast.makeText(this, "No BLE, local UDP or MQTT connection", Toast.LENGTH_SHORT).show()
                         },
                         onWriteCommand = { cmd ->
                             val frame = bleManager.encodeCommand(cmd)
                             val bleSent = frame != null && bleManager.connectionState.value == ConnectionState.CONNECTED &&
                                 bleManager.sendRawFrame(frame, cmd)
-                            val mqttSent = if (!bleSent && frame != null) mqttRemoteManager.publishCommand(frame) else false
-                            if (!bleSent && !mqttSent) Toast.makeText(this, "No BLE or MQTT connection", Toast.LENGTH_SHORT).show()
+                            val udpSent = !bleSent && frame != null && activeMac.isNotBlank() &&
+                                udpDiscoveryManager.sendCommand(activeMac, udpToken, frame)
+                            val mqttSent = if (!bleSent && !udpSent && frame != null) mqttRemoteManager.publishCommand(frame) else false
+                            if (!bleSent && !udpSent && !mqttSent) Toast.makeText(this, "No BLE, local UDP or MQTT connection", Toast.LENGTH_SHORT).show()
                         },
                         onConnectMqtt = { host, port, username, password, mac ->
                             if (!mqttRemoteManager.connect(host, port, username, password, mac)) {
