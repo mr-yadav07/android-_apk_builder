@@ -75,5 +75,5 @@ Verify only TCP 8883 is publicly exposed. Keep SSH restricted. Back up the passw
 ## Notes
 
 - This broker is independent of the Android phone hotspot. The ESP32 first joins the phone hotspot over Wi-Fi, then opens the outbound TLS connection to the VPS.
-- UDP discovery remains local to the hotspot; MQTT carries remote commands when the phone is elsewhere.
+- UDP discovery and token-authenticated local commands remain on the hotspot; MQTT/TLS carries remote commands when the phone is elsewhere.
 - The broker is not enabled in firmware until `MQTT_ENABLE` and the device credentials/CA are configured.
