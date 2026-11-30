@@ -296,7 +296,7 @@ class BleManager(private val context: Context) {
             }
             command.startsWith("BRIGHT:") -> {
                 rgbBrightness = command.substringAfter(':').toIntOrNull()?.coerceIn(0, 255) ?: return null
-                ProtocolV2.rgbSet(1, rgbRed, rgbGreen, rgbBlue, rgbBrightness, rgbPower)
+                ProtocolV2.rgbSet(activeRgbId, rgbRed, rgbGreen, rgbBlue, rgbBrightness, rgbPower)
             }
             command.startsWith("COLOR:") -> {
                 val c = command.substringAfter(':').split(',').mapNotNull { it.toIntOrNull() }
@@ -312,8 +312,10 @@ class BleManager(private val context: Context) {
                 val firmwareEffect = when (uiEffect) { 1 -> 0; 2 -> 1; 3 -> 2; 4 -> 4; else -> return null }
                 ProtocolV2.effectSet(activeRgbId, firmwareEffect, 128)
             }
-            command.startsWith("RELAY:") ->
-                ProtocolV2.switchSet(2, command.substringAfter(':').toIntOrNull() != 0)
+            command.startsWith("RELAY:") -> {
+                val relayId = _candidates.value.firstOrNull { it.kind == ProtocolV2.SWITCH_KIND }?.id ?: 2
+                ProtocolV2.switchSet(relayId, command.substringAfter(':').toIntOrNull() != 0)
+            }
             else -> null
         }
     }
