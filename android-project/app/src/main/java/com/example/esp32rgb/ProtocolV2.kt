@@ -79,6 +79,21 @@ object ProtocolV2 {
         return frame(WIFI_CONFIG, payload)
     }
 
+    fun udpEnvelope(token: String, sequence: Long, protocolFrame: ByteArray): ByteArray {
+        require(token.matches(Regex("[0-9A-Fa-f]{32}"))) { "UDP token must be 32 hexadecimal characters" }
+        require(sequence > 0) { "UDP sequence must be positive" }
+        require(protocolFrame.size in 6..514 && parseFrame(protocolFrame) != null) { "Invalid Protocol v2 frame" }
+        val type = protocolFrame[3].toInt() and 0xFF
+        require(type != WIFI_CONFIG && type != WIFI_CLEAR) { "Wi-Fi credentials cannot be sent over UDP" }
+        val tokenBytes = token.uppercase().toByteArray(Charsets.US_ASCII)
+        return ByteBuffer.allocate(tokenBytes.size + 8 + protocolFrame.size)
+            .order(ByteOrder.LITTLE_ENDIAN)
+            .put(tokenBytes)
+            .putLong(sequence)
+            .put(protocolFrame)
+            .array()
+    }
+
     fun parseFrame(data: ByteArray): Pair<Int, ByteArray>? {
         if (data.size < 6 || (data[0].toInt() and 0xFF) != MAGIC_0 ||
             (data[1].toInt() and 0xFF) != MAGIC_1 ||
