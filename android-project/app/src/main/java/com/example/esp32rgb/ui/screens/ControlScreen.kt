@@ -428,8 +428,8 @@ fun ActiveControlScreen(
     var relayOn by remember { mutableStateOf(false) }
     var selectedRgbId by remember { mutableStateOf(1) }
     LaunchedEffect(rgbCandidates) {
-        if (rgbCandidates.isNotEmpty() && rgbCandidates.none { it.id == selectedRgbId }) {
-            selectedRgbId = rgbCandidates.first().id
+        if (rgbCandidates.isNotEmpty()) {
+            if (rgbCandidates.none { it.id == selectedRgbId }) selectedRgbId = rgbCandidates.first().id
             onSelectRgb(selectedRgbId)
         }
     }
