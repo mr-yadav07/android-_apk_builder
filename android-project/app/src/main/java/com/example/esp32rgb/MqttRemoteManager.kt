@@ -130,7 +130,7 @@ class MqttRemoteManager {
                                                 }
                                             }
                                         }
-                                        _wifiStatus.value = listOf(label, ssid, ip).filter { it.isNotBlank() }.joinToString(" • ")
+                                        _wifiStatus.value = listOf(label, ssid, ip, _wifiDeviceMac.value).filter { it.isNotBlank() }.joinToString(" • ")
                                     } else _wifiStatus.value = label
                                 }
                             }
