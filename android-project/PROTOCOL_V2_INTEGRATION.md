@@ -15,7 +15,7 @@ The Android GATT manager serializes descriptor/characteristic operations and neg
 ## Network paths
 
 - BLE: direct control and provisioning; remains the fallback path.
-- UDP: same-hotspot discovery and local control on port 4210. Beacon format: `ESP32RGB/2|MAC|IP|4210`. Commands prepend the 32-byte random token delivered by encrypted BLE status or MQTT/TLS to the normal Protocol v2 frame. UDP is not encrypted and has no anti-replay counter; use only on a trusted WPA2 hotspot.
+- UDP: same-hotspot discovery and local control on port 4210. Beacon format: `ESP32RGB/2|MAC|IP|4210`. Commands use `[token:32 ASCII hex][sequence:u64 little-endian][Protocol v2 frame]`. The token is generated on each boot and delivered through encrypted BLE status or MQTT/TLS; the device accepts only strictly increasing sequence values. UDP is not encrypted, so a LAN attacker who captures the token can forge commands until reboot. Use only on a trusted WPA2 hotspot.
 - MQTT/TLS: optional remote path. Firmware topic names are `esp32/<MAC>/command` and `esp32/<MAC>/status`. It remains disabled until a private broker hostname, account, and trusted CA certificate are set in `firmware/ESP32_RGB_Controller/MqttConfig.h`.
 
 See [firmware/README.md](../firmware/README.md) for wiring, firmware build and MQTT configuration.
