@@ -6,7 +6,7 @@
 #include <Preferences.h>
 #include <mutex>
 #include <cstring>
-#include <esp_system.h>
+#include <esp_random.h>
 
 /**
  * Non-blocking Wi-Fi station manager for ESP32 RGB Controller.
