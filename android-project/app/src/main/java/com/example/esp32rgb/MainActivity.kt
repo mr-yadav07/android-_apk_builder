@@ -117,7 +117,7 @@ class MainActivity : ComponentActivity() {
                         },
                         onClearWifi = { bleManager.clearWifiCredentials() },
                         onSetRelay = { on ->
-                            val frame = bleManager.encodeRelay(on)
+                            val frame = bleManager.encodeRelay(on, candidates)
                             val bleSent = bleManager.connectionState.value == ConnectionState.CONNECTED &&
                                 bleManager.sendRawFrame(frame, if (on) "RELAY:1" else "RELAY:0")
                             val mqttSent = if (!bleSent) mqttRemoteManager.publishCommand(frame) else false
