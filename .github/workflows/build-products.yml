@@ -2,7 +2,7 @@ name: Build Android APK and ESP32 firmware
 
 on:
   push:
-    branches: [ feature/protocol-v2-wifi ]
+    branches: [ main, feature/protocol-v2-wifi ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
