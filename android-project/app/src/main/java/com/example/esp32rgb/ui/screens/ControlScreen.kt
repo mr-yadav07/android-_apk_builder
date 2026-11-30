@@ -75,7 +75,7 @@ fun MainAppLayout(
     onSelectRgb: (Int) -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    val remoteSession = mqttStatus.startsWith("Connected") || mqttStatus.startsWith("Connecting")
+    val remoteSession = mqttStatus.startsWith("Connected") || mqttStatus.startsWith("Broker connected") || mqttStatus.startsWith("Connecting")
     if (connectionState == ConnectionState.DISCONNECTED && !remoteSession) {
         if (!permissionsGranted) {
             PermissionRequiredScreen(onRequestPermissions, onOpenSettings)
@@ -249,7 +249,7 @@ fun ScanScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Remote MQTT: " + mqttStatus, color = Color(0xFF9AA4B2), fontSize = 11.sp, modifier = Modifier.weight(1f))
             TextButton(onClick = { showMqttDialog = true }) { Text("Remote setup") }
-            if (mqttStatus.startsWith("Connected")) TextButton(onClick = onDisconnectMqtt) { Text("Disconnect") }
+            if (mqttStatus.startsWith("Connected") || mqttStatus.startsWith("Broker connected")) TextButton(onClick = onDisconnectMqtt) { Text("Disconnect") }
         }
         if (showMqttDialog) {
             AlertDialog(
@@ -480,7 +480,7 @@ fun ActiveControlScreen(
                                 color = when (connectionState) {
                                     ConnectionState.CONNECTED -> Color(0xFF4CDC75)
                                     ConnectionState.RECONNECTING -> Color(0xFFFFB800)
-                                    else -> if (mqttStatus.startsWith("Connected")) Color(0xFF4CDC75) else Color(0xFFFFB800)
+                                    else -> if (mqttStatus.startsWith("Connected") || mqttStatus.startsWith("Broker connected")) Color(0xFF4CDC75) else Color(0xFFFFB800)
                                 },
                                 shape = CircleShape
                             )
@@ -490,7 +490,7 @@ fun ActiveControlScreen(
                         text = when {
                             connectionState == ConnectionState.CONNECTED -> "ESP32 BLE Connected"
                             connectionState == ConnectionState.RECONNECTING -> "BLE Reconnecting..."
-                            mqttStatus.startsWith("Connected") -> "ESP32 Remote Connected"
+                            (mqttStatus.startsWith("Connected") || mqttStatus.startsWith("Broker connected")) -> "ESP32 Remote Connected"
                             mqttStatus.startsWith("Connecting") -> "Connecting to ESP32..."
                             else -> "Connecting..."
                         },
@@ -558,7 +558,7 @@ fun ActiveControlScreen(
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = { showMqttDialog = true }) { Text("Configure remote MQTT") }
-            if (mqttStatus.startsWith("Connected")) {
+            if (mqttStatus.startsWith("Connected") || mqttStatus.startsWith("Broker connected")) {
                 TextButton(onClick = onDisconnectMqtt) { Text("Disconnect remote") }
             }
         }
