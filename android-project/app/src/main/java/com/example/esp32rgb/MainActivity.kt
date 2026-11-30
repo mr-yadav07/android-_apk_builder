@@ -93,7 +93,10 @@ class MainActivity : ComponentActivity() {
                     val mqttStatus by mqttRemoteManager.status.collectAsState()
                     val bleCandidates by bleManager.candidates.collectAsState()
                     val mqttCandidates by mqttRemoteManager.candidates.collectAsState()
+                    val bleStates by bleManager.deviceStates.collectAsState()
+                    val mqttStates by mqttRemoteManager.deviceStates.collectAsState()
                     val candidates = if (bleCandidates.isNotEmpty()) bleCandidates else mqttCandidates
+                    val deviceStates = if (bleManager.connectionState.value == ConnectionState.CONNECTED) bleStates else mqttStates
 
                     MainAppLayout(
                         connectionState = connectionState,
@@ -104,6 +107,7 @@ class MainActivity : ComponentActivity() {
                         localNetworkStatus = localNetworkStatus,
                         mqttStatus = mqttStatus,
                         candidates = candidates,
+                        deviceStates = deviceStates,
                         permissionsGranted = permissionsGranted,
                         bluetoothEnabled = isBluetoothEnabled(),
                         onRequestPermissions = { requestPermissions() },
