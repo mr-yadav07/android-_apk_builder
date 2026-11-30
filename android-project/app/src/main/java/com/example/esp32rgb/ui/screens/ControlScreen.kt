@@ -511,7 +511,7 @@ fun ActiveControlScreen(
                             if (port != null) onConnectMqtt(mqttHost, port, mqttUsername, mqttPassword, mqttMac)
                             showMqttDialog = false
                         },
-                        enabled = mqttHost.isNotBlank() && mqttMac.isNotBlank() && mqttPort.toIntOrNull() in 1..65535
+                        enabled = mqttHost.isNotBlank() && mqttMac.isNotBlank() && (mqttPort.toIntOrNull() ?: 0) in 1..65535
                     ) { Text("Connect") }
                 },
                 dismissButton = { TextButton(onClick = { showMqttDialog = false }) { Text("Cancel") } }
