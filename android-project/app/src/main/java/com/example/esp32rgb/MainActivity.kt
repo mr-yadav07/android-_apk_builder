@@ -16,6 +16,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +31,8 @@ import com.example.esp32rgb.ui.theme.ESP32RGBControllerTheme
 class MainActivity : ComponentActivity() {
 
     private lateinit var bleManager: BleManager
+    private lateinit var udpDiscoveryManager: UdpDiscoveryManager
+    private lateinit var mqttRemoteManager: MqttRemoteManager
 
     // Permission state tracker
     private var permissionsGranted by mutableStateOf(false)
@@ -70,6 +74,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         bleManager = BleManager(applicationContext)
+        udpDiscoveryManager = UdpDiscoveryManager(applicationContext)
+        mqttRemoteManager = MqttRemoteManager()
+        udpDiscoveryManager.start()
         checkPermissions()
 
         setContent {
@@ -82,12 +89,78 @@ class MainActivity : ComponentActivity() {
                     val scannedDevices by bleManager.scannedDevices.collectAsState()
                     val isScanning by bleManager.isScanning.collectAsState()
                     val lastCommand by bleManager.lastCommand.collectAsState()
+                    val bleWifiStatus by bleManager.wifiStatus.collectAsState()
+                    val mqttWifiStatus by mqttRemoteManager.wifiStatus.collectAsState()
+                    val bleUdpToken by bleManager.udpToken.collectAsState()
+                    val mqttUdpToken by mqttRemoteManager.udpToken.collectAsState()
+                    val bleMac by bleManager.deviceMac.collectAsState()
+                    val mqttMac by mqttRemoteManager.deviceMac.collectAsState()
+                    val bleWifiMac by bleManager.wifiDeviceMac.collectAsState()
+                    val mqttWifiMac by mqttRemoteManager.wifiDeviceMac.collectAsState()
+                    val udpWifiMac by udpDiscoveryManager.wifiDeviceMac.collectAsState()
+                    val udpDevices by udpDiscoveryManager.devices.collectAsState()
+                    val localNetworkStatus = udpDevices.joinToString { it.ip + " (" + it.mac + ")" }
+                    val mqttStatus by mqttRemoteManager.status.collectAsState()
+                    val bleCandidates by bleManager.candidates.collectAsState()
+                    val mqttCandidates by mqttRemoteManager.candidates.collectAsState()
+                    val bleStates by bleManager.deviceStates.collectAsState()
+                    val mqttStates by mqttRemoteManager.deviceStates.collectAsState()
+                    val udpCandidates by udpDiscoveryManager.candidates.collectAsState()
+                    val udpStates by udpDiscoveryManager.deviceStates.collectAsState()
+                    val udpWifiStatus by udpDiscoveryManager.wifiStatus.collectAsState()
+                    val bleActive = bleManager.connectionState.value != ConnectionState.DISCONNECTED
+                    val mqttActive = mqttStatus.startsWith("Broker connected") || mqttStatus.startsWith("Connecting")
+                    val candidates = when {
+                        bleActive -> bleCandidates
+                        mqttActive -> mqttCandidates
+                        else -> udpCandidates.ifEmpty { bleCandidates.ifEmpty { mqttCandidates } }
+                    }
+                    val deviceStates = when {
+                        bleActive -> bleStates
+                        mqttActive -> mqttStates
+                        else -> udpStates.ifEmpty { bleStates.ifEmpty { mqttStates } }
+                    }
+                    val wifiStatus = when {
+                        bleActive -> bleWifiStatus
+                        mqttActive -> mqttWifiStatus
+                        else -> when {
+                            udpWifiStatus != "Unknown" -> udpWifiStatus
+                            bleWifiStatus != "Not configured" -> bleWifiStatus
+                            else -> mqttWifiStatus
+                        }
+                    }
+                    val activeMac = when {
+                        bleActive -> bleWifiMac.ifBlank { bleMac }
+                        mqttActive -> mqttWifiMac.ifBlank { mqttMac }
+                        else -> udpWifiMac.ifBlank { mqttWifiMac.ifBlank { bleWifiMac.ifBlank { bleMac.ifBlank { udpDevices.singleOrNull()?.mac ?: "" } } } }
+                    }
+                    val udpToken = when {
+                        bleActive -> bleUdpToken
+                        mqttActive -> mqttUdpToken
+                        else -> bleUdpToken.ifBlank { mqttUdpToken }
+                    }
+                    val localUdpReady = activeMac.isNotBlank() && udpToken.isNotBlank() &&
+                        udpDevices.any { it.mac.equals(activeMac, ignoreCase = true) }
+
+                    LaunchedEffect(localUdpReady, activeMac, udpToken) {
+                        if (localUdpReady) {
+                            udpDiscoveryManager.sendCommand(activeMac, udpToken, ProtocolV2.emptyRequest(ProtocolV2.CAPS_REQUEST))
+                            delay(100)
+                            udpDiscoveryManager.sendCommand(activeMac, udpToken, ProtocolV2.emptyRequest(ProtocolV2.STATUS_REQUEST))
+                        }
+                    }
 
                     MainAppLayout(
                         connectionState = connectionState,
                         scannedDevices = scannedDevices,
                         isScanning = isScanning,
                         lastCommand = lastCommand,
+                        wifiStatus = wifiStatus,
+                        localNetworkStatus = localNetworkStatus,
+                        localUdpReady = localUdpReady,
+                        mqttStatus = mqttStatus,
+                        candidates = candidates,
+                        deviceStates = deviceStates,
                         permissionsGranted = permissionsGranted,
                         bluetoothEnabled = isBluetoothEnabled(),
                         onRequestPermissions = { requestPermissions() },
@@ -96,17 +169,47 @@ class MainActivity : ComponentActivity() {
                         onStopScan = { bleManager.stopScanning() },
                         onConnect = { device -> bleManager.connect(device) },
                         onDisconnect = { bleManager.disconnect() },
-                        onWriteCommand = { cmd -> 
-                            val success = bleManager.writeCommand(cmd)
-                            if (!success) {
-                                Toast.makeText(this, "Write failed", Toast.LENGTH_SHORT).show()
+                        onConfigureWifi = { ssid, password ->
+                            if (!bleManager.configureWifi(ssid, password)) Toast.makeText(this, "Wi-Fi provisioning write failed", Toast.LENGTH_SHORT).show()
+                        },
+                        onClearWifi = { bleManager.clearWifiCredentials() },
+                        onSetRelay = { on ->
+                            val frame = bleManager.encodeRelay(on, candidates)
+                            val bleSent = bleManager.connectionState.value == ConnectionState.CONNECTED &&
+                                bleManager.sendRawFrame(frame, if (on) "RELAY:1" else "RELAY:0")
+                            val udpSent = !bleSent && activeMac.isNotBlank() &&
+                                udpDiscoveryManager.sendCommand(activeMac, udpToken, frame)
+                            val mqttSent = if (!bleSent && !udpSent) mqttRemoteManager.publishCommand(frame) else false
+                            if (!bleSent && !udpSent && !mqttSent) Toast.makeText(this, "No BLE, local UDP or MQTT connection", Toast.LENGTH_SHORT).show()
+                        },
+                        onWriteCommand = { cmd ->
+                            val frame = bleManager.encodeCommand(cmd)
+                            val bleSent = frame != null && bleManager.connectionState.value == ConnectionState.CONNECTED &&
+                                bleManager.sendRawFrame(frame, cmd)
+                            val udpSent = !bleSent && frame != null && activeMac.isNotBlank() &&
+                                udpDiscoveryManager.sendCommand(activeMac, udpToken, frame)
+                            val mqttSent = if (!bleSent && !udpSent && frame != null) mqttRemoteManager.publishCommand(frame) else false
+                            if (!bleSent && !udpSent && !mqttSent) Toast.makeText(this, "No BLE, local UDP or MQTT connection", Toast.LENGTH_SHORT).show()
+                        },
+                        onConnectMqtt = { host, port, username, password, mac ->
+                            if (!mqttRemoteManager.connect(host, port, username, password, mac)) {
+                                Toast.makeText(this, "MQTT settings invalid", Toast.LENGTH_SHORT).show()
                             }
                         },
+                        onDisconnectMqtt = { mqttRemoteManager.disconnect() },
+                        onSelectRgb = { id -> bleManager.selectRgbCandidate(id, candidates) },
                         onOpenSettings = { openAppSettings() }
                     )
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        if (::udpDiscoveryManager.isInitialized) udpDiscoveryManager.stop()
+        if (::bleManager.isInitialized) bleManager.disconnect()
+        if (::mqttRemoteManager.isInitialized) mqttRemoteManager.disconnect()
+        super.onDestroy()
     }
 
     override fun onResume() {
@@ -125,8 +228,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun isBluetoothEnabled(): Boolean {
-        val bluetoothManager = getSystemService(Context.BLUETOOTH_SERVICE) as android.bluetooth.BluetoothManager
-        return bluetoothManager.adapter?.isEnabled ?: false
+        return try {
+            val bluetoothManager = getSystemService(Context.BLUETOOTH_SERVICE) as android.bluetooth.BluetoothManager
+            bluetoothManager.adapter?.isEnabled ?: false
+        } catch (_: SecurityException) {
+            false
+        }
     }
 
     private fun enableBluetooth() {

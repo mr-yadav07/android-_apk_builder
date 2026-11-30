@@ -1,0 +1,14 @@
+# Replace usernames and the MAC in topic paths.
+# Use a username such as esp32_AABBCCDDEEFF (avoid ':' in usernames).
+# MQTT topics retain the normal colon-separated MAC from WiFi.macAddress().
+user ESP32_DEVICE_USERNAME
+topic write esp32/register
+topic write esp32/AA:BB:CC:DD:EE:FF/status
+topic write esp32/AA:BB:CC:DD:EE:FF/availability
+topic read esp32/AA:BB:CC:DD:EE:FF/command
+
+# Android app account, used in the app's Remote MQTT dialog.
+user ESP32_ANDROID_APP
+topic read esp32/+/status
+topic read esp32/+/availability
+topic write esp32/+/command

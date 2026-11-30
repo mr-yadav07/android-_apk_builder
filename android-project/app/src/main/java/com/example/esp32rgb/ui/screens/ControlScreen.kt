@@ -13,6 +13,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -38,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.esp32rgb.ConnectionState
+import com.example.esp32rgb.ProtocolV2
 import kotlinx.coroutines.delay
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -50,6 +54,12 @@ fun MainAppLayout(
     scannedDevices: List<BluetoothDevice>,
     isScanning: Boolean,
     lastCommand: String,
+    wifiStatus: String,
+    localNetworkStatus: String,
+    localUdpReady: Boolean,
+    mqttStatus: String,
+    candidates: List<ProtocolV2.Candidate>,
+    deviceStates: List<ProtocolV2.DeviceState>,
     permissionsGranted: Boolean,
     bluetoothEnabled: Boolean,
     onRequestPermissions: () -> Unit,
@@ -59,34 +69,50 @@ fun MainAppLayout(
     onConnect: (BluetoothDevice) -> Unit,
     onDisconnect: () -> Unit,
     onWriteCommand: (String) -> Unit,
+    onConfigureWifi: (String, String) -> Unit,
+    onClearWifi: () -> Unit,
+    onSetRelay: (Boolean) -> Unit,
+    onConnectMqtt: (String, Int, String, String, String) -> Unit,
+    onDisconnectMqtt: () -> Unit,
+    onSelectRgb: (Int) -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    if (!permissionsGranted) {
-        PermissionRequiredScreen(onRequestPermissions, onOpenSettings)
-    } else if (!bluetoothEnabled) {
-        BluetoothRequiredScreen(onEnableBluetooth)
+    val remoteSession = localUdpReady || mqttStatus.startsWith("Connected") || mqttStatus.startsWith("Broker connected") || mqttStatus.startsWith("Connecting")
+    if (connectionState == ConnectionState.DISCONNECTED && !remoteSession) {
+        ScanScreen(
+                scannedDevices = if (permissionsGranted) scannedDevices else emptyList(),
+                isScanning = isScanning,
+                onStartScan = if (permissionsGranted) onStartScan else ({}),
+                onStopScan = onStopScan,
+                onConnect = onConnect,
+                bluetoothEnabled = bluetoothEnabled && permissionsGranted,
+                onEnableBluetooth = onEnableBluetooth,
+                permissionsGranted = permissionsGranted,
+                onRequestPermissions = onRequestPermissions,
+                localNetworkStatus = localNetworkStatus,
+                mqttStatus = mqttStatus,
+                onConnectMqtt = onConnectMqtt,
+                onDisconnectMqtt = onDisconnectMqtt
+            )
     } else {
-        when (connectionState) {
-            ConnectionState.DISCONNECTED -> {
-                ScanScreen(
-                    scannedDevices = scannedDevices,
-                    isScanning = isScanning,
-                    onStartScan = onStartScan,
-                    onStopScan = onStopScan,
-                    onConnect = onConnect
-                )
-            }
-            ConnectionState.CONNECTING,
-            ConnectionState.CONNECTED,
-            ConnectionState.RECONNECTING -> {
-                ActiveControlScreen(
-                    connectionState = connectionState,
-                    lastCommand = lastCommand,
-                    onDisconnect = onDisconnect,
-                    onWriteCommand = onWriteCommand
-                )
-            }
-        }
+        ActiveControlScreen(
+            connectionState = connectionState,
+            lastCommand = lastCommand,
+            wifiStatus = wifiStatus,
+            localNetworkStatus = localNetworkStatus,
+            localUdpReady = localUdpReady,
+            mqttStatus = mqttStatus,
+            rgbCandidates = candidates.filter { it.kind == ProtocolV2.RGB_KIND },
+            deviceStates = deviceStates,
+            onSelectRgb = onSelectRgb,
+            onDisconnect = onDisconnect,
+            onWriteCommand = onWriteCommand,
+            onConfigureWifi = onConfigureWifi,
+            onClearWifi = onClearWifi,
+            onSetRelay = onSetRelay,
+            onConnectMqtt = onConnectMqtt,
+            onDisconnectMqtt = onDisconnectMqtt
+        )
     }
 }
 
@@ -187,12 +213,26 @@ fun ScanScreen(
     isScanning: Boolean,
     onStartScan: () -> Unit,
     onStopScan: () -> Unit,
-    onConnect: (BluetoothDevice) -> Unit
+    onConnect: (BluetoothDevice) -> Unit,
+    bluetoothEnabled: Boolean,
+    onEnableBluetooth: () -> Unit,
+    permissionsGranted: Boolean,
+    onRequestPermissions: () -> Unit,
+    localNetworkStatus: String,
+    mqttStatus: String,
+    onConnectMqtt: (String, Int, String, String, String) -> Unit,
+    onDisconnectMqtt: () -> Unit
 ) {
     // Start scan automatically on screen enter
-    LaunchedEffect(Unit) {
-        onStartScan()
+    LaunchedEffect(bluetoothEnabled, permissionsGranted) {
+        if (bluetoothEnabled && permissionsGranted) onStartScan() else onStopScan()
     }
+    var showMqttDialog by remember { mutableStateOf(false) }
+    var mqttHost by remember { mutableStateOf("") }
+    var mqttPort by remember { mutableStateOf("8883") }
+    var mqttUsername by remember { mutableStateOf("") }
+    var mqttPassword by remember { mutableStateOf("") }
+    var mqttMac by remember { mutableStateOf("") }
 
     Column(
         modifier = Modifier
@@ -214,6 +254,57 @@ fun ScanScreen(
             fontSize = 14.sp,
             modifier = Modifier.padding(bottom = 24.dp)
         )
+        if (localNetworkStatus.isNotBlank()) {
+            Text(
+                text = "Wi-Fi discovery: " + localNetworkStatus,
+                color = Color(0xFF9AA4B2),
+                fontSize = 11.sp,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+        }
+        if (!permissionsGranted) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("BLE permission is required only for scanning and provisioning. Remote MQTT can still work.", color = Color(0xFFFFB800), fontSize = 11.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = onRequestPermissions) { Text("Grant BLE access") }
+            }
+        } else if (!bluetoothEnabled) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Bluetooth is off. Local UDP and remote MQTT can still work.", color = Color(0xFFFFB800), fontSize = 11.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = onEnableBluetooth) { Text("Enable") }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Remote MQTT: " + mqttStatus, color = Color(0xFF9AA4B2), fontSize = 11.sp, modifier = Modifier.weight(1f))
+            TextButton(onClick = { showMqttDialog = true }) { Text("Remote setup") }
+            if (mqttStatus.startsWith("Connected") || mqttStatus.startsWith("Broker connected")) TextButton(onClick = onDisconnectMqtt) { Text("Disconnect") }
+        }
+        if (showMqttDialog) {
+            AlertDialog(
+                onDismissRequest = { showMqttDialog = false },
+                title = { Text("Remote control over MQTT/TLS") },
+                text = {
+                    Column(modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                        OutlinedTextField(value = mqttHost, onValueChange = { mqttHost = it }, label = { Text("Broker hostname") }, singleLine = true)
+                        OutlinedTextField(value = mqttPort, onValueChange = { mqttPort = it.filter(Char::isDigit).take(5) }, label = { Text("TLS port") }, singleLine = true)
+                        OutlinedTextField(value = mqttUsername, onValueChange = { mqttUsername = it }, label = { Text("Android app username") }, singleLine = true)
+                        OutlinedTextField(value = mqttPassword, onValueChange = { mqttPassword = it }, label = { Text("Android app password") }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                        OutlinedTextField(value = mqttMac, onValueChange = { mqttMac = it }, label = { Text("ESP32 Wi-Fi MAC address") }, singleLine = true)
+                        Text("Use the same broker hostname and TLS port as the ESP32. Enter the Android app account from the broker ACL; it is separate from the ESP32 device account.", fontSize = 11.sp, color = Color.Gray)
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            val port = mqttPort.toIntOrNull()
+                            if (port != null) onConnectMqtt(mqttHost, port, mqttUsername, mqttPassword, mqttMac)
+                            showMqttDialog = false
+                        },
+                        enabled = mqttHost.isNotBlank() && mqttMac.isNotBlank() && (mqttPort.toIntOrNull() ?: 0) in 1..65535
+                    ) { Text("Connect") }
+                },
+                dismissButton = { TextButton(onClick = { showMqttDialog = false }) { Text("Cancel") } }
+            )
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
@@ -246,7 +337,26 @@ fun ScanScreen(
                 .background(Color(0xFF08080C))
                 .border(1.dp, Color(0xFF1A1A24), RoundedCornerShape(16.dp))
         ) {
-            if (scannedDevices.isEmpty()) {
+            if (!permissionsGranted) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text("BLE permission not granted", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Use Remote setup for MQTT/TLS, or grant BLE access to scan and provision the ESP32.", color = Color(0xFF6A6A80), fontSize = 12.sp, textAlign = TextAlign.Center)
+                    TextButton(onClick = onRequestPermissions) { Text("Grant BLE access") }
+                }
+            } else if (!bluetoothEnabled) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text("Bluetooth disabled", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Use Remote setup below or enable Bluetooth to scan nearby ESP32 devices.", color = Color(0xFF6A6A80), fontSize = 12.sp, textAlign = TextAlign.Center)
+                }
+            } else if (scannedDevices.isEmpty()) {
                 Column(
                     modifier = Modifier.fillMaxSize().padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -341,13 +451,58 @@ fun ScanDeviceItem(
 fun ActiveControlScreen(
     connectionState: ConnectionState,
     lastCommand: String,
+    wifiStatus: String,
+    localNetworkStatus: String,
+    localUdpReady: Boolean,
+    mqttStatus: String,
+    rgbCandidates: List<ProtocolV2.Candidate>,
+    deviceStates: List<ProtocolV2.DeviceState>,
+    onSelectRgb: (Int) -> Unit,
     onDisconnect: () -> Unit,
-    onWriteCommand: (String) -> Unit
+    onWriteCommand: (String) -> Unit,
+    onConfigureWifi: (String, String) -> Unit,
+    onClearWifi: () -> Unit,
+    onSetRelay: (Boolean) -> Unit,
+    onConnectMqtt: (String, Int, String, String, String) -> Unit,
+    onDisconnectMqtt: () -> Unit
 ) {
     var powerState by remember { mutableStateOf(true) }
     var rawColor by remember { mutableStateOf(Color.Magenta) }
     var brightness by remember { mutableStateOf(200f) }
     var selectedEffect by remember { mutableStateOf(1) } // 0=Off, 1=Solid, 2=Rainbow, 3=Breathe, 4=Chase
+    var relayOn by remember { mutableStateOf(false) }
+    var selectedRgbId by remember { mutableStateOf(1) }
+    LaunchedEffect(rgbCandidates, connectionState, mqttStatus) {
+        if (rgbCandidates.isNotEmpty()) {
+            if (rgbCandidates.none { it.id == selectedRgbId }) selectedRgbId = rgbCandidates.first().id
+            onSelectRgb(selectedRgbId)
+        }
+    }
+    LaunchedEffect(deviceStates, selectedRgbId) {
+        deviceStates.firstOrNull { it.kind == ProtocolV2.SWITCH_KIND }?.let { relayOn = it.on }
+        val rgbState = deviceStates.firstOrNull { it.kind == ProtocolV2.RGB_KIND && it.id == selectedRgbId }
+        rgbState?.let {
+            rawColor = Color(it.red / 255f, it.green / 255f, it.blue / 255f)
+            brightness = it.brightness.toFloat()
+            powerState = it.on
+        }
+        if (rgbState != null && !rgbState.on) {
+            selectedEffect = 0
+        } else {
+            deviceStates.firstOrNull { it.kind == ProtocolV2.EFFECT_KIND && it.id == selectedRgbId }?.let {
+                selectedEffect = when (it.effect) { 0 -> 1; 1 -> 2; 2 -> 3; 4 -> 4; else -> selectedEffect }
+            }
+        }
+    }
+    var showWifiDialog by remember { mutableStateOf(false) }
+    var wifiSsid by remember { mutableStateOf("") }
+    var wifiPassword by remember { mutableStateOf("") }
+    var showMqttDialog by remember { mutableStateOf(false) }
+    var mqttHost by remember { mutableStateOf("") }
+    var mqttPort by remember { mutableStateOf("8883") }
+    var mqttUsername by remember { mutableStateOf("") }
+    var mqttPassword by remember { mutableStateOf("") }
+    var mqttMac by remember { mutableStateOf("") }
 
     // Soft animated pulse for the glow visualizer
     val infiniteTransition = rememberInfiniteTransition()
@@ -389,16 +544,26 @@ fun ActiveControlScreen(
                                 color = when (connectionState) {
                                     ConnectionState.CONNECTED -> Color(0xFF4CDC75)
                                     ConnectionState.RECONNECTING -> Color(0xFFFFB800)
-                                    else -> Color.Red
+                                    else -> when {
+                                        localUdpReady -> Color(0xFF4CDC75)
+                                        mqttStatus.contains("ESP32 offline") || mqttStatus.contains("status unknown") -> Color(0xFFFFB800)
+                                        mqttStatus.startsWith("Connected") || mqttStatus.startsWith("Broker connected") -> Color(0xFF4CDC75)
+                                        else -> Color(0xFFFFB800)
+                                    }
                                 },
                                 shape = CircleShape
                             )
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = when (connectionState) {
-                            ConnectionState.CONNECTED -> "ESP32-RGB-Light Connected"
-                            ConnectionState.RECONNECTING -> "Reconnecting..."
+                        text = when {
+                            connectionState == ConnectionState.CONNECTED -> "ESP32 BLE Connected"
+                            connectionState == ConnectionState.RECONNECTING -> "BLE Reconnecting..."
+                            localUdpReady -> "ESP32 Local Wi-Fi Connected"
+                            mqttStatus.startsWith("Broker connected") && mqttStatus.contains("ESP32 offline") -> "ESP32 Offline"
+                            mqttStatus.startsWith("Broker connected") && mqttStatus.contains("status unknown") -> "Waiting for ESP32"
+                            (mqttStatus.startsWith("Connected") || mqttStatus.startsWith("Broker connected")) -> "ESP32 Remote Connected"
+                            mqttStatus.startsWith("Connecting") -> "Connecting to ESP32..."
                             else -> "Connecting..."
                         },
                         color = Color.White,
@@ -407,17 +572,128 @@ fun ActiveControlScreen(
                     )
                 }
                 Text(
-                    text = "GATT Service (19b10000)",
+                    text = "GATT Service (Protocol v2)",
                     color = Color(0xFF6C6C80),
                     fontSize = 11.sp
                 )
             }
-            TextButton(
-                onClick = onDisconnect,
-                colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFFF5252))
-            ) {
-                Text("Disconnect", fontWeight = FontWeight.Bold)
+            if (connectionState != ConnectionState.DISCONNECTED) {
+                TextButton(
+                    onClick = onDisconnect,
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFFF5252))
+                ) {
+                    Text("Disconnect", fontWeight = FontWeight.Bold)
+                }
             }
+        }
+
+        if (rgbCandidates.isNotEmpty()) {
+            Text("RGB output", color = Color(0xFF9AA4B2), fontSize = 11.sp)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                rgbCandidates.forEach { candidate ->
+                    FilterChip(
+                        selected = selectedRgbId == candidate.id,
+                        onClick = {
+                            selectedRgbId = candidate.id
+                            onSelectRgb(candidate.id)
+                        },
+                        label = { Text(candidate.name + " · " + candidate.ledCount + " LEDs") }
+                    )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Wi-Fi: " + wifiStatus, color = Color(0xFF9AA4B2), fontSize = 11.sp)
+                Text(
+                    text = when {
+                        localNetworkStatus.isNotBlank() -> "Local ESP32: " + localNetworkStatus
+                        mqttStatus.startsWith("Broker connected") -> "Remote route: MQTT/TLS"
+                        else -> "UDP discovery: waiting"
+                    },
+                    color = Color(0xFF6C6C80),
+                    fontSize = 10.sp
+                )
+                TextButton(
+                    enabled = connectionState == ConnectionState.CONNECTED,
+                    onClick = { showWifiDialog = true }
+                ) { Text(if (connectionState == ConnectionState.CONNECTED) "Configure phone hotspot" else "Wi-Fi setup requires BLE") }
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("Relay output", color = Color.White, fontSize = 12.sp)
+                Switch(checked = relayOn, onCheckedChange = { relayOn = it; onSetRelay(it) })
+            }
+        }
+        Text(
+            text = "Remote MQTT: " + mqttStatus,
+            color = Color(0xFF9AA4B2),
+            fontSize = 11.sp,
+            modifier = Modifier.padding(top = 2.dp)
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { showMqttDialog = true }) { Text("Configure remote MQTT") }
+            if (mqttStatus.startsWith("Connected") || mqttStatus.startsWith("Broker connected")) {
+                TextButton(onClick = onDisconnectMqtt) { Text("Disconnect remote") }
+            }
+        }
+        if (showMqttDialog) {
+            AlertDialog(
+                onDismissRequest = { showMqttDialog = false },
+                title = { Text("Remote control over MQTT/TLS") },
+                text = {
+                    Column(
+                        modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())
+                    ) {
+                        OutlinedTextField(value = mqttHost, onValueChange = { mqttHost = it }, label = { Text("Broker hostname") }, singleLine = true)
+                        OutlinedTextField(value = mqttPort, onValueChange = { mqttPort = it.filter(Char::isDigit).take(5) }, label = { Text("TLS port") }, singleLine = true)
+                        OutlinedTextField(value = mqttUsername, onValueChange = { mqttUsername = it }, label = { Text("Username (optional)") }, singleLine = true)
+                        OutlinedTextField(value = mqttPassword, onValueChange = { mqttPassword = it }, label = { Text("Password (optional)") }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                        OutlinedTextField(value = mqttMac, onValueChange = { mqttMac = it }, label = { Text("ESP32 Wi-Fi MAC address") }, singleLine = true)
+                        Spacer(Modifier.height(8.dp))
+                        Text("Use the same broker hostname and TLS port as the ESP32. Enter the Android app account from the broker ACL; it is separate from the ESP32 device account. Device topics are based on the MAC address.", fontSize = 11.sp, color = Color.Gray)
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            val port = mqttPort.toIntOrNull()
+                            if (port != null) onConnectMqtt(mqttHost, port, mqttUsername, mqttPassword, mqttMac)
+                            showMqttDialog = false
+                        },
+                        enabled = mqttHost.isNotBlank() && mqttMac.isNotBlank() && (mqttPort.toIntOrNull() ?: 0) in 1..65535
+                    ) { Text("Connect") }
+                },
+                dismissButton = { TextButton(onClick = { showMqttDialog = false }) { Text("Cancel") } }
+            )
+        }
+
+        if (showWifiDialog) {
+            AlertDialog(
+                onDismissRequest = { showWifiDialog = false },
+                title = { Text("Connect ESP32 to hotspot") },
+                text = {
+                    Column {
+                        OutlinedTextField(value = wifiSsid, onValueChange = { wifiSsid = it }, label = { Text("Hotspot SSID") }, singleLine = true)
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(value = wifiPassword, onValueChange = { wifiPassword = it }, label = { Text("Hotspot password") }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                        Spacer(Modifier.height(8.dp))
+                        Text("Sent to ESP32 over BLE. Password is not displayed in logs.", fontSize = 11.sp, color = Color.Gray)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { onConfigureWifi(wifiSsid, wifiPassword); wifiPassword = ""; showWifiDialog = false }, enabled = wifiSsid.isNotBlank()) { Text("Save & connect") }
+                },
+                dismissButton = {
+                    Row { TextButton(onClick = { onClearWifi(); showWifiDialog = false }) { Text("Forget Wi-Fi") }; TextButton(onClick = { showWifiDialog = false }) { Text("Cancel") } }
+                }
+            )
         }
 
         // Central Orb (Main Piece)

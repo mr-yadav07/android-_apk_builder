@@ -64,4 +64,9 @@ dependencies {
 
     // Coroutines Thread bindings
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+
+    // MQTT v3 client for authenticated TLS remote control
+    implementation("org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5")
+
+    testImplementation("junit:junit:4.13.2")
 }
