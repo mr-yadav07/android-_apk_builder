@@ -40,6 +40,8 @@ class UdpDiscoveryManager {
     val deviceStates: StateFlow<List<ProtocolV2.DeviceState>> = _deviceStates
     private val _wifiStatus = MutableStateFlow("Unknown")
     val wifiStatus: StateFlow<String> = _wifiStatus
+    private val _wifiDeviceMac = MutableStateFlow("")
+    val wifiDeviceMac: StateFlow<String> = _wifiDeviceMac
     @Volatile private var activeToken = ""
 
     @Synchronized
@@ -117,6 +119,7 @@ class UdpDiscoveryManager {
         _candidates.value = emptyList()
         _deviceStates.value = emptyList()
         _wifiStatus.value = "Unknown"
+        _wifiDeviceMac.value = ""
         activeToken = ""
     }
 
@@ -142,6 +145,18 @@ class UdpDiscoveryManager {
                         val ipLen = p[ssidEnd].toInt() and 0xFF
                         val ipEnd = ssidEnd + 1 + ipLen
                         val ip = if (ipEnd <= p.size) p.copyOfRange(ssidEnd + 1, ipEnd).toString(Charsets.UTF_8) else ""
+                        if (ipEnd < p.size) {
+                            val tokenLen = p[ipEnd].toInt() and 0xFF
+                            val tokenEnd = ipEnd + 1 + tokenLen
+                            if (tokenLen == 32 && tokenEnd < p.size) {
+                                val macLen = p[tokenEnd].toInt() and 0xFF
+                                val macEnd = tokenEnd + 1 + macLen
+                                if (macLen in 12..17 && macEnd <= p.size) {
+                                    val mac = p.copyOfRange(tokenEnd + 1, macEnd).toString(Charsets.UTF_8)
+                                    if (mac.matches(Regex("(?i)^([0-9A-F]{2}:){5}[0-9A-F]{2}$"))) _wifiDeviceMac.value = mac.uppercase()
+                                }
+                            }
+                        }
                         _wifiStatus.value = listOf(label, ssid, ip).filter { it.isNotBlank() }.joinToString(" • ")
                     } else _wifiStatus.value = label
                 }
