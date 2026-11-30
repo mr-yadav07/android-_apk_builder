@@ -123,6 +123,7 @@ class MqttRemoteManager {
                 setConnectionTimeout(12)
                 setKeepAliveInterval(30)
                 setSocketFactory(SSLSocketFactory.getDefault() as SSLSocketFactory)
+                setHttpsHostnameVerificationEnabled(true)
                 if (username.isNotBlank()) {
                     setUserName(username)
                     setPassword(password.toCharArray())
