@@ -337,7 +337,7 @@ void setup() {
   auto* advertising=NimBLEDevice::getAdvertising(); advertising->addServiceUUID(SERVICE_UUID); advertising->start();
 }
 static void sendWifiStatus() {
-  uint8_t payload[96];
+  uint8_t payload[128];
   size_t n=network.statusPayload(payload,sizeof(payload));
   if (!n) return;
   std::vector<uint8_t> p(payload,payload+n);
